@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CharacterSelect } from './components/CharacterSelect';
 import { GameCanvas } from './components/GameCanvas';
 import { GameHUD } from './components/GameHUD';
+import { GameOverModal } from './components/GameOverModal';
 import { MobileControls } from './components/MobileControls';
 import { StageClearModal } from './components/StageClearModal';
 import { StartOverlay } from './components/StartOverlay';
@@ -12,7 +13,12 @@ import {
   DEFAULT_BAND_MEMBER,
   type BandMemberId,
 } from './game/characters';
-import { gameEvents, type StageCompletedPayload } from './game/events/gameEvents';
+import {
+  gameEvents,
+  type GameOverPayload,
+  type StageCompletedPayload,
+} from './game/events/gameEvents';
+import { INITIAL_LIVES, MAX_LIVES } from './game/gameRules';
 import { resetVirtualInput } from './game/input/virtualInput';
 
 interface ViewportState {
@@ -46,10 +52,15 @@ export default function App() {
   const [score, setScore] = useState(0);
   const [tapesCollected, setTapesCollected] = useState(0);
   const [totalTapes, setTotalTapes] = useState(14);
-  const [stageName, setStageName] = useState('FASE 1 — RUMO À BRASÍLIA AMARELA');
+  const [lives, setLives] = useState(INITIAL_LIVES);
+  const [maxLives, setMaxLives] = useState(MAX_LIVES);
+  const [hasCheckpoint, setHasCheckpoint] = useState(false);
+  const [stageName, setStageName] = useState('FASE 1 — PELADOS EM SANTOS');
+
   const [isMusicMuted, setIsMusicMuted] = useState(false);
   const [isSfxMuted, setIsSfxMuted] = useState(false);
   const [stageResult, setStageResult] = useState<StageCompletedPayload | null>(null);
+  const [gameOverResult, setGameOverResult] = useState<GameOverPayload | null>(null);
   const [viewport, setViewport] = useState<ViewportState>(() => getViewportState());
 
   useEffect(() => {
@@ -62,12 +73,11 @@ export default function App() {
     };
   }, []);
 
-  // Pausa a música automaticamente se o usuário trocar de aba/minimizar no celular
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.hidden) {
         musicPlayer.pause();
-      } else if (hasStarted && !stageResult) {
+      } else if (hasStarted && !stageResult && !gameOverResult) {
         musicPlayer.resume();
       }
     };
@@ -76,7 +86,7 @@ export default function App() {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [hasStarted, stageResult]);
+  }, [hasStarted, stageResult, gameOverResult]);
 
   useEffect(() => {
     const offScore = gameEvents.on('score-changed', (payload) => {
@@ -85,16 +95,35 @@ export default function App() {
       setTotalTapes(payload.totalTapes);
     });
 
+    const offLives = gameEvents.on('lives-changed', (payload) => {
+      setLives(payload.lives);
+      setMaxLives(payload.maxLives);
+    });
+
+    const offCheckpoint = gameEvents.on('checkpoint-activated', ({ activated }) => {
+      setHasCheckpoint(activated);
+    });
+
     const offCompleted = gameEvents.on('stage-completed', (payload) => {
       setIsSwitcherOpen(false);
+      setGameOverResult(null);
       setStageResult(payload);
+    });
+
+    const offGameOver = gameEvents.on('game-over', (payload) => {
+      setIsSwitcherOpen(false);
+      setGameOverResult(payload);
     });
 
     const offRestarted = gameEvents.on('stage-restarted', (payload) => {
       setStageName(payload.stageName);
       setTotalTapes(payload.totalTapes);
       setSelectedMember(payload.memberId);
+      setLives(payload.lives);
+      setMaxLives(payload.maxLives);
+      setHasCheckpoint(payload.hasCheckpoint);
       setStageResult(null);
+      setGameOverResult(null);
     });
 
     const offCharChanged = gameEvents.on('character-changed', ({ memberId }) => {
@@ -103,7 +132,10 @@ export default function App() {
 
     return () => {
       offScore();
+      offLives();
+      offCheckpoint();
       offCompleted();
+      offGameOver();
       offRestarted();
       offCharChanged();
     };
@@ -129,18 +161,37 @@ export default function App() {
     resetVirtualInput();
     setHasStarted(true);
     setStageResult(null);
+    setGameOverResult(null);
     setIsSwitcherOpen(false);
     gameEvents.emit('request-start', { memberId: selectedMember });
   }, [selectedMember]);
 
-  const handleRestart = useCallback(() => {
+  const handleRestartFromStart = useCallback(() => {
     soundFX.unlock();
     musicPlayer.setTempoMultiplier(1.0);
     resetVirtualInput();
     setStageResult(null);
+    setGameOverResult(null);
     setIsSwitcherOpen(false);
     setHasStarted(true);
-    gameEvents.emit('request-restart', { memberId: selectedMember });
+    gameEvents.emit('request-restart', {
+      memberId: selectedMember,
+      fromCheckpoint: false,
+    });
+  }, [selectedMember]);
+
+  const handleContinueCheckpoint = useCallback(() => {
+    soundFX.unlock();
+    musicPlayer.setTempoMultiplier(1.0);
+    resetVirtualInput();
+    setStageResult(null);
+    setGameOverResult(null);
+    setIsSwitcherOpen(false);
+    setHasStarted(true);
+    gameEvents.emit('request-restart', {
+      memberId: selectedMember,
+      fromCheckpoint: true,
+    });
   }, [selectedMember]);
 
   const handleToggleMusicMute = useCallback(() => {
@@ -166,7 +217,8 @@ export default function App() {
 
   const isDockedMobile = viewport.showTouchControls && !viewport.isLandscapeCompact;
   const isOverlayMobile = viewport.showTouchControls && viewport.isLandscapeCompact;
-  const controlsDisabled = !hasStarted || stageResult !== null || isSwitcherOpen;
+  const controlsDisabled =
+    !hasStarted || stageResult !== null || gameOverResult !== null || isSwitcherOpen;
   const activeMember = BAND_MEMBERS[selectedMember];
 
   return (
@@ -174,28 +226,26 @@ export default function App() {
       className="relative flex h-dvh w-screen flex-col overflow-hidden bg-zinc-950 select-none"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Área principal do jogo com contenção de altura para Desktop e Mobile */}
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-zinc-950">
         <div
           className={
             isDockedMobile
-              ? 'relative w-full aspect-video max-h-[72dvh] overflow-hidden border-y-2 border-zinc-800 bg-indigo-950 shadow-2xl'
-              : 'relative h-full w-full overflow-hidden bg-indigo-950'
+              ? 'relative w-full aspect-video max-h-[72dvh] overflow-hidden border-y-2 border-zinc-800 bg-cyan-950 shadow-2xl'
+              : 'relative h-full w-full overflow-hidden bg-cyan-950'
           }
         >
-          {/* Camada isolada do Canvas Phaser 3 (800x450 escalado com FIT) */}
           <GameCanvas />
-
-          {/* Scanlines sutis estilo CRT anos 90 */}
-          <div className="crt-scanlines pointer-events-none absolute inset-0 z-10 opacity-35" />
+          <div className="crt-scanlines pointer-events-none absolute inset-0 z-10 opacity-30" />
         </div>
 
-        {/* HUD superior */}
         {hasStarted && (
           <GameHUD
             score={score}
             tapesCollected={tapesCollected}
             totalTapes={totalTapes}
+            lives={lives}
+            maxLives={maxLives}
+            hasCheckpoint={hasCheckpoint}
             stageName={stageName}
             selectedMember={selectedMember}
             isMusicMuted={isMusicMuted}
@@ -203,12 +253,11 @@ export default function App() {
             onOpenCharacterSwitch={handleOpenSwitcher}
             onToggleMusicMute={handleToggleMusicMute}
             onToggleSfxMute={handleToggleSfxMute}
-            onRestart={handleRestart}
+            onRestart={handleRestartFromStart}
           />
         )}
 
-        {/* Modal rápido de troca de integrante durante a partida */}
-        {hasStarted && isSwitcherOpen && !stageResult && (
+        {hasStarted && isSwitcherOpen && !stageResult && !gameOverResult && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-zinc-950/75 p-3 backdrop-blur-[2px]">
             <div className="w-full max-w-lg border-4 border-amber-400 bg-zinc-900/95 p-4 text-center shadow-[6px_6px_0px_0px_#09090b]">
               <div className="flex items-center justify-between gap-2">
@@ -242,18 +291,15 @@ export default function App() {
           </div>
         )}
 
-        {/* Controles touch em modo paisagem (cantos inferiores sem cobrir o centro) */}
         {isOverlayMobile && (
           <MobileControls variant="overlay" disabled={controlsDisabled} />
         )}
       </div>
 
-      {/* Controles touch dedicados abaixo do canvas no modo retrato (sem sobrepor o jogo) */}
       {isDockedMobile && (
         <MobileControls variant="docked" disabled={controlsDisabled} />
       )}
 
-      {/* Tela inicial com seleção dos 5 integrantes e botão "Dar Play com [Nome]" */}
       {!hasStarted && (
         <StartOverlay
           selectedMember={selectedMember}
@@ -262,13 +308,22 @@ export default function App() {
         />
       )}
 
-      {/* Modal de conclusão da fase com troca rápida de integrante */}
+      {gameOverResult && (
+        <GameOverModal
+          result={gameOverResult}
+          selectedMember={selectedMember}
+          onSelectMember={handleSelectMember}
+          onContinueCheckpoint={handleContinueCheckpoint}
+          onRestartFromStart={handleRestartFromStart}
+        />
+      )}
+
       {stageResult && (
         <StageClearModal
           result={stageResult}
           selectedMember={selectedMember}
           onSelectMember={handleSelectMember}
-          onReplay={handleRestart}
+          onReplay={handleRestartFromStart}
         />
       )}
     </main>

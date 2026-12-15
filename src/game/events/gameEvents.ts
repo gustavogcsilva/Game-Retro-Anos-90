@@ -6,29 +6,57 @@ export interface ScorePayload {
   totalTapes: number;
 }
 
+export interface LivesPayload {
+  lives: number;
+  maxLives: number;
+}
+
+export interface CheckpointPayload {
+  activated: boolean;
+  x: number;
+  y: number;
+}
+
 export interface StageCompletedPayload extends ScorePayload {
   stageName: string;
   memberId: BandMemberId;
+}
+
+export interface GameOverPayload extends ScorePayload {
+  stageName: string;
+  memberId: BandMemberId;
+  hasCheckpoint: boolean;
 }
 
 export interface StageRestartedPayload {
   stageName: string;
   totalTapes: number;
   memberId: BandMemberId;
+  lives: number;
+  maxLives: number;
+  hasCheckpoint: boolean;
 }
 
 export interface CharacterPayload {
   memberId: BandMemberId;
 }
 
+export interface RestartRequestPayload {
+  memberId: BandMemberId;
+  fromCheckpoint?: boolean;
+}
+
 export interface GameEventMap {
   'score-changed': ScorePayload;
+  'lives-changed': LivesPayload;
+  'checkpoint-activated': CheckpointPayload;
   'stage-completed': StageCompletedPayload;
+  'game-over': GameOverPayload;
   'stage-restarted': StageRestartedPayload;
   'character-changed': CharacterPayload;
   'select-character': CharacterPayload;
   'request-start': CharacterPayload;
-  'request-restart': CharacterPayload;
+  'request-restart': RestartRequestPayload;
 }
 
 type EventKey = keyof GameEventMap;

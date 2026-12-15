@@ -1,6 +1,7 @@
 /**
- * Sequenciador Chiptune Monofônico (estilo NES / Super Mario 8-bit)
- * 100% Web Audio API com lookahead scheduler baseado em audioContext.currentTime.
+ * Sequenciador Chiptune 16-bit (estilo Super Nintendo / SNES)
+ * 100% Web Audio API com lookahead scheduler baseado em audioContext.currentTime,
+ * filtro passa-baixa quente e sub-harmônico em onda triangle.
  * Inspirado no ritmo animado de "Pelados em Santos (Brasília Amarela)" (anos 90).
  */
 
@@ -136,6 +137,7 @@ export interface ChiptunePlayerOptions {
 export class ChiptuneMusicPlayer {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private snesFilter: BiquadFilterNode | null = null;
 
   private readonly baseBpm: number;
   private readonly waveform: Extract<OscillatorType, 'square' | 'triangle'>;
@@ -174,12 +176,18 @@ export class ChiptuneMusicPlayer {
       if (!AudioCtx) return null;
 
       this.ctx = new AudioCtx();
+      this.snesFilter = this.ctx.createBiquadFilter();
+      this.snesFilter.type = 'lowpass';
+      this.snesFilter.frequency.setValueAtTime(2200, this.ctx.currentTime);
+      this.snesFilter.Q.setValueAtTime(0.8, this.ctx.currentTime);
+
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.setValueAtTime(
         this.muted ? 0 : this.baseVolume,
         this.ctx.currentTime
       );
-      this.masterGain.connect(this.ctx.destination);
+      this.masterGain.connect(this.snesFilter);
+      this.snesFilter.connect(this.ctx.destination);
     }
 
     if (this.ctx.state === 'suspended') {
@@ -305,17 +313,24 @@ export class ChiptuneMusicPlayer {
     if (freq <= 0) return; // Pausa (REST)
 
     const osc = this.ctx.createOscillator();
+    const subOsc = this.ctx.createOscillator();
     const noteGain = this.ctx.createGain();
+    const subGain = this.ctx.createGain();
 
     osc.type = this.waveform;
     osc.frequency.setValueAtTime(freq, startTime);
 
-    // Envelope ADSR retrô com staccato leve (82% de gate) estilo cartucho NES
-    const gateDuration = Math.max(0.03, durationSec * 0.82);
-    const attack = 0.008;
-    const decay = Math.min(0.05, gateDuration * 0.35);
-    const sustainLevel = 0.65;
-    const release = 0.02;
+    // Sub-harmônico 16-bit em onda triangle uma oitava abaixo para corpo SNES
+    subOsc.type = 'triangle';
+    subOsc.frequency.setValueAtTime(freq / 2, startTime);
+    subGain.gain.setValueAtTime(0.55, startTime);
+
+    // Envelope ADSR 16-bit com staccato leve (84% de gate)
+    const gateDuration = Math.max(0.03, durationSec * 0.84);
+    const attack = 0.01;
+    const decay = Math.min(0.055, gateDuration * 0.35);
+    const sustainLevel = 0.68;
+    const release = 0.028;
 
     noteGain.gain.setValueAtTime(0.0001, startTime);
     noteGain.gain.linearRampToValueAtTime(1.0, startTime + attack);
@@ -324,17 +339,25 @@ export class ChiptuneMusicPlayer {
     noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + gateDuration + release);
 
     osc.connect(noteGain);
+    subOsc.connect(subGain);
+    subGain.connect(noteGain);
     noteGain.connect(this.masterGain);
 
     this.activeOscillators.add(osc);
+    this.activeOscillators.add(subOsc);
     osc.onended = () => {
       this.activeOscillators.delete(osc);
+      this.activeOscillators.delete(subOsc);
       osc.disconnect();
+      subOsc.disconnect();
+      subGain.disconnect();
       noteGain.disconnect();
     };
 
     osc.start(startTime);
-    osc.stop(startTime + gateDuration + release + 0.01);
+    subOsc.start(startTime);
+    osc.stop(startTime + gateDuration + release + 0.015);
+    subOsc.stop(startTime + gateDuration + release + 0.015);
   }
 
   private stopActiveNotes(): void {

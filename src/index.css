@@ -44,3 +44,30 @@
     rgba(0, 0, 0, 0.16) 4px
   );
 }
+
+/* Animações 16-bit no compasso para o mini-palco dos 5 integrantes */
+@keyframes bandGroove {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(1.5deg);
+  }
+}
+
+@keyframes bandHeroJump {
+  0%, 100% {
+    transform: translateY(0px) scale(1.06);
+  }
+  45% {
+    transform: translateY(-10px) scale(1.14);
+  }
+}
+
+.animate-band-groove {
+  animation: bandGroove 0.72s ease-in-out infinite;
+}
+
+.animate-band-hero {
+  animation: bandHeroJump 0.52s ease-in-out infinite;
+}
