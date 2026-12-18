@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import {
-  getCharacterTextureKey,
+  getBit32CharacterKey,
   type CharacterPose,
-} from '../CharacterSprites';
+} from '../Bit32Assets';
 import { soundFX } from '../SoundFX';
 import {
   BAND_MEMBERS,
@@ -19,6 +19,11 @@ interface PlayerControls {
   keySpace: Phaser.Input.Keyboard.Key;
 }
 
+/** Fator proporcional para preservar o game feel na resolução 32-bit (1280x720) */
+const SPEED_SCALE = 1.5;
+const JUMP_SCALE = 1.44;
+const DRAG_SCALE = 1.5;
+
 export class Player extends Phaser.Physics.Arcade.Sprite {
   private controls: PlayerControls;
   private isControlEnabled = false;
@@ -28,20 +33,19 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private runAnimTimer = 0;
   private runFrameToggle = false;
 
-  // Parâmetros dinâmicos por integrante
-  private maxSpeedX = BAND_MEMBERS[DEFAULT_BAND_MEMBER].stats.maxSpeedX;
-  private jumpVelocity = BAND_MEMBERS[DEFAULT_BAND_MEMBER].stats.jumpVelocity;
-  private groundDrag = BAND_MEMBERS[DEFAULT_BAND_MEMBER].stats.dragX;
+  // Parâmetros dinâmicos por integrante (escalados para 1280x720)
+  private maxSpeedX = BAND_MEMBERS[DEFAULT_BAND_MEMBER].stats.maxSpeedX * SPEED_SCALE;
+  private jumpVelocity = BAND_MEMBERS[DEFAULT_BAND_MEMBER].stats.jumpVelocity * JUMP_SCALE;
+  private groundDrag = BAND_MEMBERS[DEFAULT_BAND_MEMBER].stats.dragX * DRAG_SCALE;
   private scoreMultiplier = BAND_MEMBERS[DEFAULT_BAND_MEMBER].stats.scoreMultiplier;
 
-  // Parâmetros base de aceleração e game feel estilo Mario 16-bit
-  private readonly groundAccel = 1500;
-  private readonly airAccel = 1100;
-  private readonly turnBoostAccel = 2300;
-  private readonly airDrag = 240;
+  private readonly groundAccel = 2300;
+  private readonly airAccel = 1650;
+  private readonly turnBoostAccel = 3500;
+  private readonly airDrag = 360;
   private readonly jumpCutMultiplier = 0.48;
 
-  // Auxiliares de game feel (Coyote Time e Jump Buffer)
+  // Coyote Time e Jump Buffer
   private coyoteTimer = 0;
   private jumpBufferTimer = 0;
   private readonly coyoteDurationMs = 95;
@@ -54,15 +58,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     y: number,
     initialMember: BandMemberId = DEFAULT_BAND_MEMBER
   ) {
-    super(scene, x, y, getCharacterTextureKey(initialMember, 'idle'));
+    super(scene, x, y, getBit32CharacterKey(initialMember, 'idle'));
 
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setCollideWorldBounds(false);
-    body.setSize(20, 34);
-    body.setOffset(4, 3);
+    body.setSize(30, 56);
+    body.setOffset(9, 5);
 
     const keyboard = scene.input.keyboard;
     if (!keyboard) {
@@ -88,17 +92,16 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return this.scoreMultiplier;
   }
 
-  /** Aplica atributos e textura do integrante escolhido (Dinho, Bento, Júlio, Samuel ou Sérgio) */
   public setCharacter(memberId: BandMemberId): void {
     const config = BAND_MEMBERS[memberId];
     this.memberId = memberId;
-    this.maxSpeedX = config.stats.maxSpeedX;
-    this.jumpVelocity = config.stats.jumpVelocity;
-    this.groundDrag = config.stats.dragX;
+    this.maxSpeedX = config.stats.maxSpeedX * SPEED_SCALE;
+    this.jumpVelocity = config.stats.jumpVelocity * JUMP_SCALE;
+    this.groundDrag = config.stats.dragX * DRAG_SCALE;
     this.scoreMultiplier = config.stats.scoreMultiplier;
 
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setMaxVelocity(this.maxSpeedX, 920);
+    body.setMaxVelocity(this.maxSpeedX, 1380);
     this.applyPose(this.currentPose, true);
   }
 
@@ -115,18 +118,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private applyPose(pose: CharacterPose, force = false): void {
     if (!force && this.currentPose === pose) return;
     this.currentPose = pose;
-    this.setTexture(getCharacterTextureKey(this.memberId, pose));
+    this.setTexture(getBit32CharacterKey(this.memberId, pose));
   }
 
   public updatePlayer(delta: number, worldWidth: number): void {
     const body = this.body as Phaser.Physics.Arcade.Body;
 
-    // Limites horizontais da fase (permite cair nos buracos)
-    if (this.x < 16) {
-      this.x = 16;
+    if (this.x < 26) {
+      this.x = 26;
       if (body.velocity.x < 0) body.setVelocityX(0);
-    } else if (this.x > worldWidth - 16) {
-      this.x = worldWidth - 16;
+    } else if (this.x > worldWidth - 26) {
+      this.x = worldWidth - 26;
       if (body.velocity.x > 0) body.setVelocityX(0);
     }
 
@@ -163,9 +165,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - delta);
     }
 
-    // Movimento horizontal com aceleração suave e atrito (dragX do integrante)
     if (leftDown && !rightDown) {
-      const isTurning = body.velocity.x > 25;
+      const isTurning = body.velocity.x > 35;
       const accel = isTurning
         ? this.turnBoostAccel
         : onGround
@@ -175,7 +176,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       body.setDragX(0);
       this.setFlipX(true);
     } else if (rightDown && !leftDown) {
-      const isTurning = body.velocity.x < -25;
+      const isTurning = body.velocity.x < -35;
       const accel = isTurning
         ? this.turnBoostAccel
         : onGround
@@ -187,12 +188,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     } else {
       body.setAccelerationX(0);
       body.setDragX(onGround ? this.groundDrag : this.airDrag);
-      if (onGround && Math.abs(body.velocity.x) < 12) {
+      if (onGround && Math.abs(body.velocity.x) < 18) {
         body.setVelocityX(0);
       }
     }
 
-    // Execução do pulo (com coyote time + jump buffer + jumpVelocity do integrante)
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
       body.setVelocityY(this.jumpVelocity);
       this.coyoteTimer = 0;
@@ -200,16 +200,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       soundFX.playJump();
     }
 
-    // Pulo variável (funciona igualmente no teclado e no botão touch)
-    if (jumpJustReleased && body.velocity.y < -160) {
+    if (jumpJustReleased && body.velocity.y < -220) {
       body.setVelocityY(body.velocity.y * this.jumpCutMultiplier);
     }
 
-    // Atualiza animação das 4 poses (jump / run1 / run2 / idle)
     if (!onGround) {
       this.applyPose('jump');
-    } else if (Math.abs(body.velocity.x) > 18) {
-      const animInterval = Math.max(75, 130 - Math.abs(body.velocity.x) * 0.14);
+    } else if (Math.abs(body.velocity.x) > 25) {
+      const animInterval = Math.max(70, 130 - Math.abs(body.velocity.x) * 0.1);
       this.runAnimTimer += delta;
       if (this.runAnimTimer >= animInterval) {
         this.runAnimTimer = 0;

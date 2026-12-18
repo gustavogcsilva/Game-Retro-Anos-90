@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import { Stage1Scene } from './scenes/Stage1Scene';
 
-export const GAME_WIDTH = 800;
-export const GAME_HEIGHT = 450;
+export const GAME_WIDTH = 1280;
+export const GAME_HEIGHT = 720;
 
 export function createGameConfig(parent: HTMLElement | string): Phaser.Types.Core.GameConfig {
   return {
@@ -10,10 +10,10 @@ export function createGameConfig(parent: HTMLElement | string): Phaser.Types.Cor
     parent,
     width: GAME_WIDTH,
     height: GAME_HEIGHT,
-    backgroundColor: '#1e1b4b',
-    pixelArt: true,
-    antialias: false,
-    roundPixels: true,
+    backgroundColor: '#0e4f68',
+    pixelArt: false,
+    antialias: true,
+    roundPixels: false,
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
@@ -23,7 +23,7 @@ export function createGameConfig(parent: HTMLElement | string): Phaser.Types.Cor
     physics: {
       default: 'arcade',
       arcade: {
-        gravity: { x: 0, y: 1450 },
+        gravity: { x: 0, y: 2150 },
         debug: false,
       },
     },

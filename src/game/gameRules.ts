@@ -32,7 +32,7 @@ export const INITIAL_LIVES = 3;
 export const MAX_LIVES = 5;
 export const TAPES_PER_EXTRA_LIFE = 10;
 export const INVULNERABILITY_DURATION_MS = 1500;
-export const DEFAULT_SPAWN_POINT: Readonly<SpawnPoint> = { x: 88, y: 316 };
+export const DEFAULT_SPAWN_POINT: Readonly<SpawnPoint> = { x: 140, y: 510 };
 
 /**
  * Gerenciador puro (sem dependência de WebGL/Phaser) das regras de vidas,

@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import {
-  generateAllCharacterTextures,
-  getCharacterTextureKey,
-} from '../CharacterSprites';
-import { DESERT_TEXTURES, generateDesertTextures } from '../DesertAssets';
+  BIT32_TEXTURES,
+  generateBit32Assets,
+  getBit32CharacterKey,
+} from '../Bit32Assets';
 import { musicPlayer } from '../MusicPlayer';
 import { soundFX } from '../SoundFX';
 import {
@@ -21,13 +21,13 @@ import {
 } from '../gameRules';
 import { resetVirtualInput } from '../input/virtualInput';
 
-const WORLD_WIDTH = 3200;
-const WORLD_HEIGHT = 450;
-const GROUND_Y = 408;
-const GROUND_HEIGHT = 84;
-const ROAD_SURFACE_Y = GROUND_Y - GROUND_HEIGHT / 2; // y = 366
-const CHECKPOINT_X = 1455;
-const CHECKPOINT_RESPAWN_Y = ROAD_SURFACE_Y - 50;
+const WORLD_WIDTH = 5120;
+const WORLD_HEIGHT = 720;
+const GROUND_Y = 652;
+const GROUND_HEIGHT = 136;
+const ROAD_SURFACE_Y = GROUND_Y - GROUND_HEIGHT / 2; // y = 584
+const CHECKPOINT_X = 2320;
+const CHECKPOINT_RESPAWN_Y = ROAD_SURFACE_Y - 76;
 const STAGE_NAME = 'FASE 1 — PELADOS EM SANTOS';
 
 interface StageSceneData {
@@ -74,7 +74,7 @@ export class Stage1Scene extends Phaser.Scene {
   private isStageCleared = false;
   private isGameOver = false;
   private isHurryUpActive = false;
-  private readonly hurryUpTriggerX = 2100;
+  private readonly hurryUpTriggerX = 3360;
 
   private unsubscribeStart?: () => void;
   private unsubscribeRestart?: () => void;
@@ -109,13 +109,11 @@ export class Stage1Scene extends Phaser.Scene {
   }
 
   public create(): void {
-    this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT + 160);
+    this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT + 240);
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    this.cameras.main.setRoundPixels(true);
 
-    // Gera todas as texturas 16-bit via código (personagens + deserto + checkpoint + final)
-    generateAllCharacterTextures(this);
-    generateDesertTextures(this);
+    // Gera todos os assets 32-bit suaves via Canvas 2D procedural
+    generateBit32Assets(this);
 
     this.buildDesertParallaxBackground();
     this.buildRoadAndPlatforms();
@@ -176,12 +174,11 @@ export class Stage1Scene extends Phaser.Scene {
       this
     );
 
-    // Câmera suave seguindo o jogador com folga horizontal para ver obstáculos à frente
-    this.cameras.main.startFollow(this.player, true, 0.12, 0.12);
-    this.cameras.main.setFollowOffset(-75, 10);
-    this.cameras.main.setDeadzone(70, 36);
+    // Câmera fluida com folga horizontal para ver cactos e bichos à frente
+    this.cameras.main.startFollow(this.player, true, 0.11, 0.11);
+    this.cameras.main.setFollowOffset(-120, 16);
+    this.cameras.main.setDeadzone(110, 56);
 
-    // Sincroniza estado inicial com a camada React
     gameEvents.emit('stage-restarted', {
       stageName: STAGE_NAME,
       totalTapes: this.totalTapes,
@@ -192,7 +189,6 @@ export class Stage1Scene extends Phaser.Scene {
     });
     this.emitHudSync();
 
-    // Comandos vindos da UI React
     this.unsubscribeSelectCharacter = gameEvents.on('select-character', ({ memberId }) => {
       this.setCharacter(memberId);
     });
@@ -237,25 +233,12 @@ export class Stage1Scene extends Phaser.Scene {
 
       if (changed && this.hasStarted && !this.isStageCleared && !this.isGameOver) {
         const member = BAND_MEMBERS[memberId];
-        const tag = this.add
-          .text(this.player.x, this.player.y - 30, member.name.toUpperCase(), {
-            fontFamily: '"Press Start 2P", monospace',
-            fontSize: '9px',
-            color: member.palette.cssAccent,
-            backgroundColor: '#09090b',
-            padding: { x: 4, y: 2 },
-          })
-          .setOrigin(0.5)
-          .setDepth(40);
-
-        this.tweens.add({
-          targets: tag,
-          y: tag.y - 22,
-          alpha: 0,
-          duration: 650,
-          ease: 'Cubic.easeOut',
-          onComplete: () => tag.destroy(),
-        });
+        this.spawnFloatingScore(
+          this.player.x,
+          this.player.y - 46,
+          member.name.toUpperCase(),
+          member.palette.cssAccent
+        );
       }
     }
 
@@ -269,14 +252,12 @@ export class Stage1Scene extends Phaser.Scene {
 
     this.player.updatePlayer(delta, WORLD_WIDTH);
 
-    // Finaliza o efeito de piscar assim que termina a invulnerabilidade de 1.5s
     if (!this.rules.isInvulnerable(time) && this.invulnBlinkTween) {
       this.invulnBlinkTween.stop();
       this.invulnBlinkTween = undefined;
       this.player.setAlpha(1);
     }
 
-    // Verifica ativação do Checkpoint na metade da estrada para Santos
     if (this.hasStarted) {
       const cp = this.rules.checkCheckpoint(
         this.player.x,
@@ -288,138 +269,96 @@ export class Stage1Scene extends Phaser.Scene {
       }
     }
 
-    // Acelera a música em 15% na reta final rumo à Brasília Amarela
     if (this.hasStarted && !this.isHurryUpActive && this.player.x >= this.hurryUpTriggerX) {
       this.isHurryUpActive = true;
       musicPlayer.setTempoMultiplier(1.15);
     }
 
-    // Queda em buraco da estrada
-    if (this.player.y > WORLD_HEIGHT + 45) {
+    if (this.player.y > WORLD_HEIGHT + 70) {
       this.handlePitFall(time);
     }
   }
 
   // =========================================================================
-  // 1. CENÁRIO DE DESERTO / SERTÃO 16-BIT (SNES) EM PARALLAX
+  // 1. CENÁRIO 32-BIT COM NÉVOA ATMOSFÉRICA, NUVENS VOLUMOSAS E CHAPADAS
   // =========================================================================
   private buildDesertParallaxBackground(): void {
-    const skyBands = [
-      { y: 0, h: 64, color: 0x0e7490 },
-      { y: 64, h: 58, color: 0x0891b2 },
-      { y: 122, h: 56, color: 0x38bdf8 },
-      { y: 178, h: 56, color: 0xf59e0b },
-      { y: 234, h: 64, color: 0xfb923c },
-      { y: 298, h: 76, color: 0xfde047 },
-      { y: 374, h: 76, color: 0xf59e0b },
-    ];
+    // Céu em gradiente contínuo suave + sol com halo radial
+    this.add.image(640, 360, BIT32_TEXTURES.skyBg).setScrollFactor(0).setDepth(-40);
 
-    skyBands.forEach((band) => {
-      this.add
-        .rectangle(400, band.y + band.h / 2, 800, band.h, band.color)
-        .setScrollFactor(0)
-        .setDepth(-40);
-    });
-
-    // Sol estilizado 16-bit no horizonte
-    const sunX = 635;
-    const sunY = 148;
-    this.add.circle(sunX, sunY, 54, 0xfef9c3, 0.92).setScrollFactor(0.04).setDepth(-38);
-    this.add.circle(sunX, sunY, 44, 0xfacc15, 0.96).setScrollFactor(0.04).setDepth(-37);
-    this.add.rectangle(sunX, sunY + 18, 110, 4, 0xfb923c).setScrollFactor(0.04).setDepth(-36);
-    this.add.rectangle(sunX, sunY + 28, 110, 6, 0xfb923c).setScrollFactor(0.04).setDepth(-36);
-    this.add.rectangle(sunX, sunY + 40, 110, 7, 0xfde047).setScrollFactor(0.04).setDepth(-36);
-
+    // Nuvens volumosas (parallax muito lento)
     const clouds = [
-      { x: 130, y: 60, w: 90 },
-      { x: 420, y: 86, w: 112 },
-      { x: 780, y: 54, w: 84 },
-      { x: 1160, y: 80, w: 102 },
+      { x: 210, y: 110, scale: 1.05 },
+      { x: 640, y: 145, scale: 1.2 },
+      { x: 1120, y: 95, scale: 0.95 },
+      { x: 1620, y: 135, scale: 1.15 },
     ];
     clouds.forEach((c) => {
       this.add
-        .rectangle(c.x, c.y, c.w, 12, 0xfef9c3, 0.7)
+        .image(c.x, c.y, BIT32_TEXTURES.cloud)
+        .setScale(c.scale)
         .setScrollFactor(0.08)
-        .setDepth(-35);
-      this.add
-        .rectangle(c.x - 10, c.y - 8, c.w * 0.55, 10, 0xffffff, 0.7)
-        .setScrollFactor(0.08)
-        .setDepth(-35);
+        .setDepth(-34);
     });
 
-    // Camada Parallax 1: Montanhas e chapadas áridas com sombreamento 16-bit
+    // Camada Parallax 1: Chapadas distantes com névoa atmosférica
     const mesas = [
-      { x: 90, w: 150, h: 96 },
-      { x: 260, w: 190, h: 122 },
-      { x: 470, w: 140, h: 86 },
-      { x: 660, w: 210, h: 130 },
-      { x: 900, w: 160, h: 100 },
-      { x: 1120, w: 195, h: 118 },
-      { x: 1340, w: 160, h: 92 },
+      { x: 200, key: BIT32_TEXTURES.mesa1, scale: 1.0 },
+      { x: 560, key: BIT32_TEXTURES.mesa2, scale: 1.12 },
+      { x: 960, key: BIT32_TEXTURES.mesa1, scale: 0.92 },
+      { x: 1360, key: BIT32_TEXTURES.mesa2, scale: 1.08 },
+      { x: 1780, key: BIT32_TEXTURES.mesa1, scale: 1.04 },
+      { x: 2180, key: BIT32_TEXTURES.mesa2, scale: 1.0 },
     ];
-
     mesas.forEach((m) => {
       this.add
-        .rectangle(m.x, 366 - m.h / 2, m.w, m.h, 0xb45309, 0.88)
-        .setScrollFactor(0.15)
+        .image(m.x, ROAD_SURFACE_Y + 6, m.key)
+        .setOrigin(0.5, 1)
+        .setScale(m.scale)
+        .setScrollFactor(0.16)
         .setDepth(-30);
-      this.add
-        .rectangle(m.x, 366 - m.h + 10, m.w * 0.72, 20, 0xc2410c, 0.92)
-        .setScrollFactor(0.15)
-        .setDepth(-29);
-      this.add
-        .rectangle(m.x, 366 - m.h + 3, m.w * 0.72, 6, 0xfb923c, 0.92)
-        .setScrollFactor(0.15)
-        .setDepth(-28);
     });
 
-    // Camada Parallax 2: Dunas de areia, vegetação seca e cactos distantes
-    const dunes = [
-      { x: 110, w: 220, h: 42 },
-      { x: 380, w: 260, h: 52 },
-      { x: 690, w: 240, h: 38 },
-      { x: 980, w: 280, h: 56 },
-      { x: 1280, w: 240, h: 44 },
-      { x: 1580, w: 270, h: 48 },
-      { x: 1880, w: 240, h: 40 },
-    ];
-
-    dunes.forEach((d) => {
+    // Camada Parallax 2: Dunas curvas orgânicas e cactos distantes
+    for (let x = 180; x <= 2800; x += 360) {
       this.add
-        .rectangle(d.x, 366 - d.h / 2, d.w, d.h, 0xd97706, 0.92)
+        .image(x, ROAD_SURFACE_Y + 12, BIT32_TEXTURES.dune)
+        .setOrigin(0.5, 1)
         .setScrollFactor(0.32)
         .setDepth(-22);
-      this.add
-        .rectangle(d.x, 366 - d.h + 4, d.w * 0.85, 6, 0xf59e0b, 0.92)
-        .setScrollFactor(0.32)
-        .setDepth(-21);
-    });
+    }
 
-    const bgCactiX = [170, 340, 560, 810, 1060, 1290, 1520, 1740];
+    const bgCactiX = [280, 560, 920, 1340, 1740, 2120, 2540];
     bgCactiX.forEach((x, idx) => {
-      const h = idx % 2 === 0 ? 28 : 20;
-      const baseY = 342;
-      this.add.rectangle(x, baseY - h / 2, 6, h, 0x166534, 0.75).setScrollFactor(0.35).setDepth(-20);
-      this.add.rectangle(x - 6, baseY - h * 0.55, 6, 4, 0x166534, 0.75).setScrollFactor(0.35).setDepth(-20);
-      this.add.rectangle(x + 6, baseY - h * 0.65, 6, 4, 0x166534, 0.75).setScrollFactor(0.35).setDepth(-20);
       this.add
-        .rectangle(x + 26, baseY - 4, 18, 8, 0x92400e, 0.8)
+        .image(
+          x,
+          ROAD_SURFACE_Y - 22,
+          idx % 2 === 0 ? BIT32_TEXTURES.cactusTall : BIT32_TEXTURES.cactusSmall
+        )
+        .setOrigin(0.5, 1)
+        .setScale(0.58)
+        .setAlpha(0.68)
+        .setTint(0x92400e)
         .setScrollFactor(0.35)
         .setDepth(-20);
     });
   }
 
   // =========================================================================
-  // 2. ESTRADA ASFALTADA 16-BIT E PLATAFORMAS SUSPENSAS
+  // 2. ESTRADA ASFALTADA 32-BIT E PLATAFORMAS SUSPENSAS ARREDONDADAS
   // =========================================================================
   private buildRoadAndPlatforms(): void {
     this.platforms = this.physics.add.staticGroup();
 
     const roadSegments: Array<{ startX: number; endX: number }> = [
-      { startX: 0, endX: 780 },
-      { startX: 900, endX: 1520 },
-      { startX: 1670, endX: 2230 },
-      { startX: 2460, endX: WORLD_WIDTH },
+      { startX: 0, endX: 1250 },
+      // Buraco 1: 1250..1440 (190px)
+      { startX: 1440, endX: 2430 },
+      // Buraco 2: 2430..2670 (240px)
+      { startX: 2670, endX: 3570 },
+      // Buraco 3: 3570..3940 (370px - atravessável via plataformas)
+      { startX: 3940, endX: WORLD_WIDTH },
     ];
 
     roadSegments.forEach((seg) => {
@@ -427,7 +366,7 @@ export class Stage1Scene extends Phaser.Scene {
       const centerX = seg.startX + width / 2;
 
       this.add
-        .tileSprite(centerX, GROUND_Y, width, GROUND_HEIGHT, DESERT_TEXTURES.roadTile)
+        .tileSprite(centerX, GROUND_Y, width, GROUND_HEIGHT, BIT32_TEXTURES.roadTile)
         .setDepth(2);
 
       const collider = this.add.rectangle(centerX, GROUND_Y, width, GROUND_HEIGHT);
@@ -437,25 +376,25 @@ export class Stage1Scene extends Phaser.Scene {
     });
 
     const suspendedPlatforms: Array<{ x: number; y: number; w: number }> = [
-      { x: 350, y: 288, w: 128 },
-      { x: 540, y: 224, w: 128 },
-      { x: 840, y: 296, w: 96 },
-      { x: 1090, y: 274, w: 128 },
-      { x: 1310, y: 210, w: 128 },
-      { x: 1595, y: 272, w: 96 },
-      { x: 1880, y: 282, w: 128 },
-      { x: 2070, y: 218, w: 128 },
-      { x: 2300, y: 292, w: 96 },
-      { x: 2415, y: 238, w: 96 },
-      { x: 2660, y: 284, w: 128 },
+      { x: 560, y: 460, w: 192 },
+      { x: 865, y: 356, w: 192 },
+      { x: 1345, y: 472, w: 128 },
+      { x: 1745, y: 438, w: 192 },
+      { x: 2095, y: 336, w: 192 },
+      { x: 2550, y: 434, w: 128 },
+      { x: 3010, y: 450, w: 192 },
+      { x: 3310, y: 348, w: 192 },
+      { x: 3680, y: 466, w: 128 },
+      { x: 3865, y: 380, w: 128 },
+      { x: 4255, y: 454, w: 192 },
     ];
 
     suspendedPlatforms.forEach((p) => {
       this.add
-        .tileSprite(p.x, p.y, p.w, 22, DESERT_TEXTURES.platformTile)
+        .tileSprite(p.x, p.y, p.w, 36, BIT32_TEXTURES.platformTile)
         .setDepth(4);
 
-      const collider = this.add.rectangle(p.x, p.y, p.w, 22);
+      const collider = this.add.rectangle(p.x, p.y, p.w, 36);
       collider.setVisible(false);
       this.physics.add.existing(collider, true);
       this.platforms.add(collider);
@@ -463,23 +402,23 @@ export class Stage1Scene extends Phaser.Scene {
   }
 
   // =========================================================================
-  // 3. PLACAS DE RODOVIA E MARCO DE CHECKPOINT
+  // 3. PLACAS DE RODOVIA E CHECKPOINT LUMINOSO 32-BIT
   // =========================================================================
   private buildRoadSigns(): void {
     const signs: Array<{ x: number; label: string }> = [
-      { x: 230, label: 'SIGA EM FRENTE' },
-      { x: 1370, label: 'DIRECAO: SANTOS' },
-      { x: 2560, label: 'SANTOS ->' },
+      { x: 370, label: 'SIGA EM FRENTE' },
+      { x: 2175, label: 'DIRECAO: SANTOS' },
+      { x: 4095, label: 'SANTOS ->' },
     ];
 
     signs.forEach((sign) => {
-      const signY = ROAD_SURFACE_Y - 38;
-      this.add.image(sign.x, signY, DESERT_TEXTURES.roadSign).setDepth(3);
+      const signY = ROAD_SURFACE_Y - 60;
+      this.add.image(sign.x, signY, BIT32_TEXTURES.roadSign).setDepth(3);
 
       this.add
-        .text(sign.x, signY - 22, sign.label, {
+        .text(sign.x, signY - 34, sign.label, {
           fontFamily: '"Press Start 2P", monospace',
-          fontSize: '7px',
+          fontSize: '10px',
           color: '#ffffff',
           align: 'center',
         })
@@ -490,30 +429,30 @@ export class Stage1Scene extends Phaser.Scene {
 
   private buildCheckpointTotem(): void {
     const initialTex = this.rules.isCheckpointActivated()
-      ? DESERT_TEXTURES.checkpointOn
-      : DESERT_TEXTURES.checkpointOff;
+      ? BIT32_TEXTURES.checkpointOn
+      : BIT32_TEXTURES.checkpointOff;
 
     this.checkpointSprite = this.add
-      .image(CHECKPOINT_X, ROAD_SURFACE_Y - 32, initialTex)
+      .image(CHECKPOINT_X, ROAD_SURFACE_Y - 52, initialTex)
       .setDepth(6);
   }
 
   private activateCheckpointVisuals(): void {
-    this.checkpointSprite.setTexture(DESERT_TEXTURES.checkpointOn);
+    this.checkpointSprite.setTexture(BIT32_TEXTURES.checkpointOn);
     soundFX.playCheckpoint();
 
     this.tweens.add({
       targets: this.checkpointSprite,
       scaleX: 1.18,
       scaleY: 1.18,
-      duration: 150,
+      duration: 160,
       yoyo: true,
       ease: 'Back.easeOut',
     });
 
     this.spawnFloatingScore(
       CHECKPOINT_X,
-      ROAD_SURFACE_Y - 76,
+      ROAD_SURFACE_Y - 122,
       'CHECKPOINT ATIVADO!',
       '#fef08a'
     );
@@ -526,36 +465,36 @@ export class Stage1Scene extends Phaser.Scene {
   }
 
   // =========================================================================
-  // 4. CACTOS E BICHOS DO DESERTO
+  // 4. CACTOS ORGÂNICOS E BICHOS DO DESERTO
   // =========================================================================
   private buildCactiObstacles(): void {
     this.cacti = this.physics.add.staticGroup();
 
     const cactusConfigs: Array<{ x: number; tall: boolean }> = [
-      { x: 430, tall: false },
-      { x: 695, tall: true },
-      { x: 1005, tall: false },
-      { x: 1270, tall: true },
-      { x: 1790, tall: false },
-      { x: 2145, tall: true },
-      { x: 2620, tall: false },
+      { x: 690, tall: false },
+      { x: 1110, tall: true },
+      { x: 1610, tall: false },
+      { x: 2030, tall: true },
+      { x: 2865, tall: false },
+      { x: 3430, tall: true },
+      { x: 4195, tall: false },
     ];
 
     cactusConfigs.forEach((cfg) => {
-      const texture = cfg.tall ? DESERT_TEXTURES.cactusTall : DESERT_TEXTURES.cactusSmall;
-      const height = cfg.tall ? 50 : 34;
-      const y = ROAD_SURFACE_Y - height / 2 + 2;
+      const texture = cfg.tall ? BIT32_TEXTURES.cactusTall : BIT32_TEXTURES.cactusSmall;
+      const height = cfg.tall ? 84 : 58;
+      const y = ROAD_SURFACE_Y - height / 2 + 4;
 
       const cactus = this.cacti.create(cfg.x, y, texture) as Phaser.Physics.Arcade.Image;
       cactus.setDepth(8);
 
       const body = cactus.body as Phaser.Physics.Arcade.StaticBody;
       if (cfg.tall) {
-        body.setSize(14, 38);
-        body.setOffset(9, 10);
+        body.setSize(22, 62);
+        body.setOffset(16, 16);
       } else {
-        body.setSize(14, 24);
-        body.setOffset(6, 8);
+        body.setSize(22, 42);
+        body.setOffset(11, 12);
       }
       body.updateFromGameObject();
     });
@@ -576,38 +515,38 @@ export class Stage1Scene extends Phaser.Scene {
       speedX: number;
       waveAmplitude?: number;
     }> = [
-      { kind: 'scorpion', x: 570, y: ROAD_SURFACE_Y - 11, minX: 470, maxX: 650, speedX: 68 },
-      { kind: 'goat', x: 1140, y: ROAD_SURFACE_Y - 17, minX: 1050, maxX: 1230, speedX: 82 },
+      { kind: 'scorpion', x: 910, y: ROAD_SURFACE_Y - 16, minX: 755, maxX: 1040, speedX: 105 },
+      { kind: 'goat', x: 1825, y: ROAD_SURFACE_Y - 26, minX: 1680, maxX: 1965, speedX: 125 },
       {
         kind: 'vulture',
-        x: 1595,
-        y: 205,
-        minX: 1490,
-        maxX: 1730,
-        speedX: 95,
-        waveAmplitude: 24,
+        x: 2550,
+        y: 330,
+        minX: 2380,
+        maxX: 2770,
+        speedX: 145,
+        waveAmplitude: 38,
       },
-      { kind: 'scorpion', x: 1970, y: ROAD_SURFACE_Y - 11, minX: 1850, maxX: 2090, speedX: 74 },
+      { kind: 'scorpion', x: 3150, y: ROAD_SURFACE_Y - 16, minX: 2960, maxX: 3340, speedX: 112 },
       {
         kind: 'vulture',
-        x: 2340,
-        y: 188,
-        minX: 2210,
-        maxX: 2490,
-        speedX: 102,
-        waveAmplitude: 26,
+        x: 3740,
+        y: 300,
+        minX: 3530,
+        maxX: 3980,
+        speedX: 155,
+        waveAmplitude: 42,
       },
       // Bode Guardião na reta final antes da Brasília Amarela
-      { kind: 'goat', x: 2770, y: ROAD_SURFACE_Y - 17, minX: 2680, maxX: 2850, speedX: 88 },
+      { kind: 'goat', x: 4430, y: ROAD_SURFACE_Y - 26, minX: 4290, maxX: 4560, speedX: 135 },
     ];
 
     spawns.forEach((cfg, index) => {
       const initialTexture =
         cfg.kind === 'goat'
-          ? DESERT_TEXTURES.goat1
+          ? BIT32_TEXTURES.goat1
           : cfg.kind === 'scorpion'
-            ? DESERT_TEXTURES.scorpion1
-            : DESERT_TEXTURES.vulture1;
+            ? BIT32_TEXTURES.scorpion1
+            : BIT32_TEXTURES.vulture1;
 
       const sprite = this.enemiesGroup.create(
         cfg.x,
@@ -618,14 +557,14 @@ export class Stage1Scene extends Phaser.Scene {
 
       const body = sprite.body as Phaser.Physics.Arcade.Body;
       if (cfg.kind === 'goat') {
-        body.setSize(32, 26);
-        body.setOffset(5, 6);
+        body.setSize(48, 40);
+        body.setOffset(10, 10);
       } else if (cfg.kind === 'scorpion') {
-        body.setSize(24, 16);
-        body.setOffset(4, 5);
+        body.setSize(38, 24);
+        body.setOffset(7, 8);
       } else {
-        body.setSize(28, 16);
-        body.setOffset(5, 4);
+        body.setSize(44, 24);
+        body.setOffset(10, 8);
       }
 
       const enemy: DesertEnemy = {
@@ -672,22 +611,22 @@ export class Stage1Scene extends Phaser.Scene {
       }
 
       enemy.animTimer += delta;
-      const frameInterval = enemy.kind === 'vulture' ? 210 : 180;
+      const frameInterval = enemy.kind === 'vulture' ? 200 : 175;
       if (enemy.animTimer >= frameInterval) {
         enemy.animTimer = 0;
         enemy.frameToggle = !enemy.frameToggle;
 
         if (enemy.kind === 'goat') {
           enemy.sprite.setTexture(
-            enemy.frameToggle ? DESERT_TEXTURES.goat2 : DESERT_TEXTURES.goat1
+            enemy.frameToggle ? BIT32_TEXTURES.goat2 : BIT32_TEXTURES.goat1
           );
         } else if (enemy.kind === 'scorpion') {
           enemy.sprite.setTexture(
-            enemy.frameToggle ? DESERT_TEXTURES.scorpion2 : DESERT_TEXTURES.scorpion1
+            enemy.frameToggle ? BIT32_TEXTURES.scorpion2 : BIT32_TEXTURES.scorpion1
           );
         } else {
           enemy.sprite.setTexture(
-            enemy.frameToggle ? DESERT_TEXTURES.vulture2 : DESERT_TEXTURES.vulture1
+            enemy.frameToggle ? BIT32_TEXTURES.vulture2 : BIT32_TEXTURES.vulture1
           );
         }
       }
@@ -704,20 +643,20 @@ export class Stage1Scene extends Phaser.Scene {
     });
 
     const tapePositions: Array<{ x: number; y: number }> = [
-      { x: 230, y: 315 },
-      { x: 350, y: 248 },
-      { x: 540, y: 184 },
-      { x: 695, y: 282 },
-      { x: 840, y: 254 },
-      { x: 1090, y: 234 },
-      { x: 1310, y: 170 },
-      { x: 1595, y: 232 },
-      { x: 1880, y: 242 },
-      { x: 2070, y: 178 },
-      { x: 2300, y: 250 },
-      { x: 2415, y: 196 },
-      { x: 2660, y: 242 },
-      { x: 2835, y: 318 },
+      { x: 370, y: 505 },
+      { x: 560, y: 398 },
+      { x: 865, y: 294 },
+      { x: 1110, y: 452 },
+      { x: 1345, y: 406 },
+      { x: 1745, y: 374 },
+      { x: 2095, y: 274 },
+      { x: 2550, y: 372 },
+      { x: 3010, y: 388 },
+      { x: 3310, y: 286 },
+      { x: 3680, y: 400 },
+      { x: 3865, y: 314 },
+      { x: 4255, y: 388 },
+      { x: 4535, y: 508 },
     ];
 
     this.totalTapes = tapePositions.length;
@@ -726,14 +665,14 @@ export class Stage1Scene extends Phaser.Scene {
       const tape = this.tapes.create(
         pos.x,
         pos.y,
-        DESERT_TEXTURES.tape
+        BIT32_TEXTURES.tape
       ) as Phaser.Physics.Arcade.Image;
       tape.setOrigin(0.5).setDepth(10);
 
       this.tweens.add({
         targets: tape,
-        y: pos.y - 7,
-        duration: 750,
+        y: pos.y - 10,
+        duration: 760,
         delay: (idx % 4) * 140,
         ease: 'Sine.easeInOut',
         yoyo: true,
@@ -743,14 +682,13 @@ export class Stage1Scene extends Phaser.Scene {
   }
 
   private buildExtraLifeTape(): void {
-    // Fita K7 especial (+1 Vida) numa plataforma alta recompensando exploração
     this.extraLifeTape = this.physics.add
-      .staticImage(1310, 128, DESERT_TEXTURES.extraLifeTape)
+      .staticImage(2095, 206, BIT32_TEXTURES.extraLifeTape)
       .setDepth(11);
 
     this.tweens.add({
       targets: this.extraLifeTape,
-      y: 120,
+      y: 194,
       duration: 680,
       ease: 'Sine.easeInOut',
       yoyo: true,
@@ -759,40 +697,40 @@ export class Stage1Scene extends Phaser.Scene {
   }
 
   // =========================================================================
-  // 6. CENA FINAL: BRASÍLIA AMARELA + LOIRA + OS 5 INTEGRANTES ENTRANDO
+  // 6. CENA FINAL 32-BIT: BRASÍLIA AMARELA + LOIRA + 5 INTEGRANTES ENTRANDO
   // =========================================================================
   private buildBrasiliaFinale(): void {
-    const carX = 3035;
-    const carY = ROAD_SURFACE_Y - 31;
+    const carX = 4860;
+    const carY = ROAD_SURFACE_Y - 50;
 
     this.goalZone = this.physics.add
-      .staticImage(carX, carY, DESERT_TEXTURES.brasilia)
+      .staticImage(carX, carY, BIT32_TEXTURES.brasilia)
       .setDepth(15);
 
-    const girlX = carX - 88;
-    const girlY = ROAD_SURFACE_Y - 22;
-    this.add.image(girlX, girlY, DESERT_TEXTURES.blondeGirl).setDepth(10);
+    const girlX = carX - 142;
+    const girlY = ROAD_SURFACE_Y - 36;
+    this.add.image(girlX, girlY, BIT32_TEXTURES.blondeGirl).setDepth(10);
 
-    const cigaretteTipX = girlX - 13;
-    const cigaretteTipY = girlY - 9;
+    const cigaretteTipX = girlX - 21;
+    const cigaretteTipY = girlY - 13;
 
     this.smokeTimer = this.time.addEvent({
-      delay: 460,
+      delay: 420,
       loop: true,
       callback: () => {
         const puff = this.add
-          .image(cigaretteTipX, cigaretteTipY, DESERT_TEXTURES.smokePuff)
+          .image(cigaretteTipX, cigaretteTipY, BIT32_TEXTURES.smokePuff)
           .setDepth(11)
-          .setScale(0.65)
+          .setScale(0.55)
           .setAlpha(0.85);
 
         this.tweens.add({
           targets: puff,
-          x: cigaretteTipX + Phaser.Math.Between(-10, 12),
-          y: cigaretteTipY - Phaser.Math.Between(26, 40),
-          scale: 1.35,
+          x: cigaretteTipX + Phaser.Math.Between(-16, 18),
+          y: cigaretteTipY - Phaser.Math.Between(42, 64),
+          scale: 1.65,
           alpha: 0,
-          duration: 1350,
+          duration: 1450,
           ease: 'Sine.easeOut',
           onComplete: () => puff.destroy(),
         });
@@ -800,12 +738,12 @@ export class Stage1Scene extends Phaser.Scene {
     });
 
     this.add
-      .text(carX, carY - 58, 'BRASILIA AMARELA', {
+      .text(carX, carY - 88, 'BRASILIA AMARELA', {
         fontFamily: '"Press Start 2P", monospace',
-        fontSize: '10px',
+        fontSize: '14px',
         color: '#fef08a',
         backgroundColor: '#18181b',
-        padding: { x: 6, y: 4 },
+        padding: { x: 10, y: 6 },
       })
       .setOrigin(0.5)
       .setDepth(11);
@@ -827,14 +765,14 @@ export class Stage1Scene extends Phaser.Scene {
     soundFX.playCollectTape();
     this.spawnFloatingScore(
       tape.x,
-      tape.y - 8,
+      tape.y - 12,
       `+${res.gainedPoints}`,
       res.gainedPoints > 100 ? '#fb7185' : '#fde047'
     );
 
     if (res.gainedExtraLife) {
       soundFX.playExtraLife();
-      this.spawnFloatingScore(this.player.x, this.player.y - 34, '+1 FITA!', '#34d399');
+      this.spawnFloatingScore(this.player.x, this.player.y - 54, '+1 FITA!', '#34d399');
     }
 
     this.emitHudSync();
@@ -852,7 +790,7 @@ export class Stage1Scene extends Phaser.Scene {
     soundFX.playExtraLife();
     this.spawnFloatingScore(
       tape.x,
-      tape.y - 12,
+      tape.y - 18,
       res.gainedExtraLife ? '+1 FITA!' : '+250',
       '#34d399'
     );
@@ -881,24 +819,24 @@ export class Stage1Scene extends Phaser.Scene {
     const enemyBody = enemySprite.body as Phaser.Physics.Arcade.Body;
 
     const isStomping =
-      playerBody.velocity.y > 35 && playerBody.bottom <= enemyBody.center.y + 12;
+      playerBody.velocity.y > 50 && playerBody.bottom <= enemyBody.center.y + 18;
 
     if (isStomping) {
       enemy.defeated = true;
       enemyBody.enable = false;
 
-      playerBody.setVelocityY(-420);
+      playerBody.setVelocityY(-610);
       soundFX.playStomp();
 
       const stompPoints = Math.round(200 * this.player.getScoreMultiplier());
       this.rules.addBonusPoints(stompPoints);
-      this.spawnFloatingScore(enemySprite.x, enemySprite.y - 14, `+${stompPoints}`, '#4ade80');
+      this.spawnFloatingScore(enemySprite.x, enemySprite.y - 22, `+${stompPoints}`, '#4ade80');
       this.emitHudSync();
 
       this.tweens.add({
         targets: enemySprite,
         scaleY: 0.25,
-        y: enemySprite.y + 10,
+        y: enemySprite.y + 14,
         alpha: 0,
         duration: 240,
         ease: 'Quad.easeIn',
@@ -918,22 +856,21 @@ export class Stage1Scene extends Phaser.Scene {
   private applyDamageFromHazard(label: string): void {
     const now = this.time.now;
     const result = this.rules.takeDamage(now);
-    if (!result.damaged) return; // Ainda invulnerável
+    if (!result.damaged) return;
 
     this.emitHudSync();
-    this.cameras.main.shake(150, 0.009);
-    this.spawnFloatingScore(this.player.x, this.player.y - 24, label, '#f87171');
+    this.cameras.main.shake(150, 0.008);
+    this.spawnFloatingScore(this.player.x, this.player.y - 40, label, '#f87171');
 
     if (result.isGameOver) {
       this.triggerGameOver();
       return;
     }
 
-    // Perdeu 1 vida, mas continua jogando com recuo + 1.5s de invulnerabilidade piscando
     soundFX.playDamage();
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     const knockDir = this.player.flipX ? 1 : -1;
-    body.setVelocity(knockDir * 170, -290);
+    body.setVelocity(knockDir * 250, -420);
     this.startInvulnerabilityBlink();
   }
 
@@ -946,7 +883,6 @@ export class Stage1Scene extends Phaser.Scene {
       return;
     }
 
-    // Renasce no Checkpoint (se ativado) ou no início, mantendo as fitas já coletadas!
     soundFX.playFall();
     const respawn = this.rules.getRespawnPoint();
     const body = this.player.body as Phaser.Physics.Arcade.Body;
@@ -956,7 +892,7 @@ export class Stage1Scene extends Phaser.Scene {
     this.startInvulnerabilityBlink();
     this.spawnFloatingScore(
       respawn.x,
-      respawn.y - 26,
+      respawn.y - 42,
       this.rules.isCheckpointActivated() ? 'CHECKPOINT!' : '-1 FITA',
       '#fde047'
     );
@@ -989,7 +925,7 @@ export class Stage1Scene extends Phaser.Scene {
 
     this.player.setTint(0xef4444);
     const body = this.player.body as Phaser.Physics.Arcade.Body;
-    body.setVelocity(0, -240);
+    body.setVelocity(0, -340);
 
     this.time.delayedCall(550, () => {
       gameEvents.emit('game-over', {
@@ -1003,10 +939,6 @@ export class Stage1Scene extends Phaser.Scene {
     });
   }
 
-  /**
-   * Sequência Final 16-bit: Os 5 integrantes entram um por um na Brasília Amarela,
-   * os faróis acendem e o carro arranca acelerando para fora da tela!
-   */
   private handleReachGoal: Phaser.Types.Physics.Arcade.ArcadePhysicsCallback = () => {
     if (this.isStageCleared || this.isGameOver) return;
 
@@ -1028,26 +960,24 @@ export class Stage1Scene extends Phaser.Scene {
 
     const carX = this.goalZone.x;
     const carY = this.goalZone.y;
-    const doorX = carX - 8;
-    const doorY = carY + 6;
+    const doorX = carX - 10;
+    const doorY = carY + 10;
 
-    this.spawnFloatingScore(carX, carY - 82, 'TODOS NA BRASILIA! +500', '#fef08a');
+    this.spawnFloatingScore(carX, carY - 125, 'TODOS NA BRASILIA! +500', '#fef08a');
 
-    // Cria fila dos 5 integrantes: o jogador atual + os outros 4 surgindo correndo
     const companions = BAND_MEMBER_LIST.filter((m) => m.id !== this.selectedMember);
     const paradeSprites: Array<{ sprite: Phaser.GameObjects.Sprite; memberId: BandMemberId }> = [
       { sprite: this.player, memberId: this.selectedMember },
     ];
 
     companions.forEach((member, idx) => {
-      const startX = carX - 210 - idx * 36;
+      const startX = carX - 320 - idx * 56;
       const compSprite = this.add
-        .sprite(startX, ROAD_SURFACE_Y - 19, getCharacterTextureKey(member.id, 'run1'))
+        .sprite(startX, ROAD_SURFACE_Y - 32, getBit32CharacterKey(member.id, 'run1'))
         .setDepth(18);
       paradeSprites.push({ sprite: compSprite, memberId: member.id });
     });
 
-    // Anima cada um dos 5 integrantes correndo/pulando e entrando na Brasília
     paradeSprites.forEach((entry, idx) => {
       const delay = idx * 240;
       const runToggleEvent = this.time.addEvent({
@@ -1055,30 +985,28 @@ export class Stage1Scene extends Phaser.Scene {
         repeat: 10,
         callback: () => {
           if (!entry.sprite.active) return;
-          const nextPose =
-            entry.sprite.texture.key.endsWith('run1') ? 'run2' : 'run1';
-          entry.sprite.setTexture(getCharacterTextureKey(entry.memberId, nextPose));
+          const nextPose = entry.sprite.texture.key.endsWith('run1') ? 'run2' : 'run1';
+          entry.sprite.setTexture(getBit32CharacterKey(entry.memberId, nextPose));
         },
       });
 
       this.tweens.add({
         targets: entry.sprite,
         x: doorX,
-        y: doorY - 4,
+        y: doorY - 6,
         duration: 520 + idx * 90,
         delay,
         ease: 'Quad.easeInOut',
         onComplete: () => {
           runToggleEvent.remove(false);
-          entry.sprite.setTexture(getCharacterTextureKey(entry.memberId, 'jump'));
+          entry.sprite.setTexture(getBit32CharacterKey(entry.memberId, 'jump'));
 
-          // Entrando na porta da Brasília + balanço na suspensão do carro
           this.tweens.add({
             targets: entry.sprite,
             scaleX: 0.15,
             scaleY: 0.15,
             alpha: 0,
-            y: doorY + 4,
+            y: doorY + 8,
             duration: 180,
             ease: 'Back.easeIn',
             onComplete: () => {
@@ -1092,7 +1020,7 @@ export class Stage1Scene extends Phaser.Scene {
 
           this.tweens.add({
             targets: this.goalZone,
-            y: carY + 3,
+            y: carY + 5,
             duration: 90,
             yoyo: true,
             ease: 'Quad.easeOut',
@@ -1101,64 +1029,60 @@ export class Stage1Scene extends Phaser.Scene {
       });
     });
 
-    // Após os 5 entrarem: acende farol, ronca motor e arranca para fora da tela!
     const launchDelay = paradeSprites.length * 240 + 680;
     this.time.delayedCall(launchDelay, () => {
       soundFX.playCarRev();
 
       const headlight = this.add
-        .image(this.goalZone.x + 86, this.goalZone.y + 4, DESERT_TEXTURES.headlightBeam)
+        .image(this.goalZone.x + 150, this.goalZone.y + 8, BIT32_TEXTURES.headlightBeam)
         .setDepth(16);
 
-      // Fumaça 16-bit do escapamento durante a arrancada
       const exhaustEvent = this.time.addEvent({
         delay: 75,
         repeat: 12,
         callback: () => {
           const puff = this.add
-            .image(this.goalZone.x - 66, this.goalZone.y + 18, DESERT_TEXTURES.exhaustPuff)
+            .image(this.goalZone.x - 108, this.goalZone.y + 28, BIT32_TEXTURES.exhaustPuff)
             .setDepth(14)
             .setScale(0.75);
 
           this.tweens.add({
             targets: puff,
-            x: puff.x - Phaser.Math.Between(24, 52),
-            y: puff.y - Phaser.Math.Between(10, 26),
-            scale: 1.7,
+            x: puff.x - Phaser.Math.Between(36, 80),
+            y: puff.y - Phaser.Math.Between(16, 40),
+            scale: 1.85,
             alpha: 0,
-            duration: 460,
+            duration: 480,
             ease: 'Cubic.easeOut',
             onComplete: () => puff.destroy(),
           });
         },
       });
 
-      // Estrelas comemorativas
-      for (let i = 0; i < 14; i += 1) {
+      for (let i = 0; i < 16; i += 1) {
         const spark = this.add
           .image(
-            this.goalZone.x + Phaser.Math.Between(-40, 40),
-            this.goalZone.y - Phaser.Math.Between(10, 40),
-            DESERT_TEXTURES.victorySpark
+            this.goalZone.x + Phaser.Math.Between(-64, 64),
+            this.goalZone.y - Phaser.Math.Between(14, 64),
+            BIT32_TEXTURES.victorySpark
           )
           .setDepth(35);
 
         this.tweens.add({
           targets: spark,
-          x: spark.x + Phaser.Math.Between(-70, 70),
-          y: spark.y - Phaser.Math.Between(40, 100),
+          x: spark.x + Phaser.Math.Between(-110, 110),
+          y: spark.y - Phaser.Math.Between(60, 150),
           alpha: 0,
-          scale: 1.5,
+          scale: 1.6,
           duration: Phaser.Math.Between(550, 950),
           ease: 'Cubic.easeOut',
           onComplete: () => spark.destroy(),
         });
       }
 
-      // Brasília Amarela acelera para fora da tela à direita!
       this.tweens.add({
         targets: [this.goalZone, headlight],
-        x: '+=460',
+        x: '+=720',
         duration: 1050,
         ease: 'Cubic.easeIn',
         onComplete: () => {
@@ -1198,19 +1122,19 @@ export class Stage1Scene extends Phaser.Scene {
     const popup = this.add
       .text(x, y, text, {
         fontFamily: '"Press Start 2P", monospace',
-        fontSize: '9px',
+        fontSize: '13px',
         color,
         stroke: '#09090b',
-        strokeThickness: 3,
+        strokeThickness: 4,
       })
       .setOrigin(0.5)
       .setDepth(40);
 
     this.tweens.add({
       targets: popup,
-      y: popup.y - 28,
+      y: popup.y - 42,
       alpha: 0,
-      duration: 620,
+      duration: 640,
       ease: 'Cubic.easeOut',
       onComplete: () => popup.destroy(),
     });

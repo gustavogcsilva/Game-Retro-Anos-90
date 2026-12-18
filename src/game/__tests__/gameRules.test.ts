@@ -77,26 +77,26 @@ describe('Sistema de Checkpoint na Estrada para Santos', () => {
     expect(rules.getRespawnPoint()).toEqual(DEFAULT_SPAWN_POINT);
 
     // Antes do checkpoint não ativa
-    const before = rules.checkCheckpoint(1200, 1455, 316);
+    const before = rules.checkCheckpoint(1800, 2320, 508);
     expect(before.activatedNow).toBe(false);
     expect(before.checkpointActivated).toBe(false);
 
     // Ao cruzar checkpointX ativa exatamente uma vez
-    const onCross = rules.checkCheckpoint(1455, 1455, 316);
+    const onCross = rules.checkCheckpoint(2320, 2320, 508);
     expect(onCross.activatedNow).toBe(true);
     expect(onCross.checkpointActivated).toBe(true);
-    expect(onCross.respawnPoint).toEqual({ x: 1455, y: 316 });
-    expect(rules.getRespawnPoint()).toEqual({ x: 1455, y: 316 });
+    expect(onCross.respawnPoint).toEqual({ x: 2320, y: 508 });
+    expect(rules.getRespawnPoint()).toEqual({ x: 2320, y: 508 });
 
     // Cruzar novamente não dispara ativação duplicada
-    const again = rules.checkCheckpoint(1600, 1455, 316);
+    const again = rules.checkCheckpoint(2600, 2320, 508);
     expect(again.activatedNow).toBe(false);
     expect(again.checkpointActivated).toBe(true);
   });
 
   it('reseta completamente o checkpoint e vidas ao chamar resetFull()', () => {
     const rules = new StageRulesManager();
-    rules.checkCheckpoint(1500, 1455, 316);
+    rules.checkCheckpoint(2400, 2320, 508);
     rules.takeDamage(1000);
     rules.collectTape(1.5);
 

@@ -19,8 +19,8 @@ export function StartOverlay({
     <div className="absolute inset-0 z-30 flex items-center justify-center bg-zinc-950/80 p-2 backdrop-blur-[2px] sm:p-4">
       <div className="flex max-h-[95dvh] w-full max-w-2xl flex-col overflow-y-auto border-4 border-amber-400 bg-zinc-900/95 p-3 text-center shadow-[8px_8px_0px_0px_rgba(0,0,0,0.85)] sm:p-5">
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <span className="border-2 border-cyan-400 bg-cyan-950 px-2 py-0.5 font-pixel text-[8px] tracking-widest text-cyan-200 sm:text-[9px]">
-            SUPER 16-BIT • SNES EDITION
+          <span className="rounded-full border-2 border-cyan-400 bg-cyan-950 px-2.5 py-0.5 font-pixel text-[8px] tracking-widest text-cyan-200 sm:text-[9px]">
+            32-BIT ARCADE • 1996
           </span>
           <h1 className="font-pixel text-base text-amber-300 drop-shadow-[2px_2px_0px_#18181b] sm:text-xl">
             FITA 90: RUMO À BRASÍLIA

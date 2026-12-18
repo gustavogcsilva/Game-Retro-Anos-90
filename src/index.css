@@ -24,14 +24,11 @@
   font-family: 'Press Start 2P', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Renderização nítida sem borrão para o canvas do Phaser 3 (Pixel Art 16-bit) */
+/* Renderização suave 32-bit (PS1 / Saturn / Arcade HD) para o canvas do Phaser 3 */
 #game-container canvas {
   display: block;
   touch-action: none;
-  image-rendering: -moz-crisp-edges;
-  image-rendering: -webkit-crisp-edges;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  image-rendering: auto;
 }
 
 /* Efeito sutil de scanlines de TV CRT anos 90 */
