@@ -1,3 +1,5 @@
+import type { BandMemberId } from './characters';
+
 export interface SpawnPoint {
   x: number;
   y: number;
@@ -22,29 +24,52 @@ export interface ExtraLifeResult {
   lives: number;
 }
 
+export interface PowerTapeResult {
+  unlocked: boolean;
+  charges: number;
+  maxCharges: number;
+}
+
 export interface CheckpointCheckResult {
   activatedNow: boolean;
   checkpointActivated: boolean;
   respawnPoint: SpawnPoint;
 }
 
+export interface KombiStageSnapshot {
+  memberId: BandMemberId;
+  kombiId: string;
+  returnPoint: SpawnPoint;
+  lives: number;
+  score: number;
+  tapesCollected: number;
+  powerCharges: number;
+  checkpointActivated: boolean;
+  respawnPoint: SpawnPoint;
+  visitedKombiIds: string[];
+}
+
 export const INITIAL_LIVES = 3;
 export const MAX_LIVES = 5;
 export const TAPES_PER_EXTRA_LIFE = 10;
+export const MAX_POWER_CHARGES = 8;
+export const CHARGES_PER_POWER_TAPE = 4;
 export const INVULNERABILITY_DURATION_MS = 1500;
 export const DEFAULT_SPAWN_POINT: Readonly<SpawnPoint> = { x: 140, y: 510 };
 
 /**
  * Gerenciador puro (sem dependência de WebGL/Phaser) das regras de vidas,
- * invulnerabilidade temporária, pontuação de Fitas K7 e checkpoint.
+ * invulnerabilidade, pontuação, poder especial, checkpoint e transição de Kombi.
  */
 export class StageRulesManager {
   private lives: number;
   private score: number;
   private tapesCollected: number;
+  private powerCharges: number;
   private invulnerableUntilMs: number;
   private checkpointActivated: boolean;
   private respawnPoint: SpawnPoint;
+  private visitedKombiIds: Set<string>;
   private readonly initialSpawn: SpawnPoint;
 
   constructor(initialSpawn: SpawnPoint = { ...DEFAULT_SPAWN_POINT }) {
@@ -52,9 +77,11 @@ export class StageRulesManager {
     this.lives = INITIAL_LIVES;
     this.score = 0;
     this.tapesCollected = 0;
+    this.powerCharges = 0;
     this.invulnerableUntilMs = 0;
     this.checkpointActivated = false;
     this.respawnPoint = { ...initialSpawn };
+    this.visitedKombiIds = new Set<string>();
   }
 
   public getLives(): number {
@@ -73,12 +100,32 @@ export class StageRulesManager {
     return this.tapesCollected;
   }
 
+  public getPowerCharges(): number {
+    return this.powerCharges;
+  }
+
+  public getMaxPowerCharges(): number {
+    return MAX_POWER_CHARGES;
+  }
+
+  public hasPower(): boolean {
+    return this.powerCharges > 0;
+  }
+
   public isCheckpointActivated(): boolean {
     return this.checkpointActivated;
   }
 
   public getRespawnPoint(): SpawnPoint {
     return { ...this.respawnPoint };
+  }
+
+  public hasVisitedKombi(kombiId: string): boolean {
+    return this.visitedKombiIds.has(kombiId);
+  }
+
+  public getVisitedKombiIds(): string[] {
+    return Array.from(this.visitedKombiIds);
   }
 
   public isInvulnerable(nowMs: number): boolean {
@@ -89,9 +136,6 @@ export class StageRulesManager {
     this.invulnerableUntilMs = nowMs + durationMs;
   }
 
-  /**
-   * Aplica 1 ponto de dano se o jogador não estiver na janela de invulnerabilidade (1.5s).
-   */
   public takeDamage(nowMs: number): DamageResult {
     if (this.isInvulnerable(nowMs)) {
       return {
@@ -113,9 +157,6 @@ export class StageRulesManager {
     };
   }
 
-  /**
-   * Queda em buraco profundo: perde 1 vida (ignora invulnerabilidade) e verifica Game Over.
-   */
   public handlePitFall(nowMs: number): DamageResult {
     this.lives = Math.max(0, this.lives - 1);
     if (this.lives > 0) {
@@ -129,9 +170,6 @@ export class StageRulesManager {
     };
   }
 
-  /**
-   * Coleta uma Fita K7 dourada. A cada 10 fitas concede +1 vida (até MAX_LIVES = 5).
-   */
   public collectTape(scoreMultiplier = 1.0): TapeCollectResult {
     const gainedPoints = Math.round(100 * scoreMultiplier);
     this.score += gainedPoints;
@@ -156,9 +194,6 @@ export class StageRulesManager {
     };
   }
 
-  /**
-   * Coleta uma Fita K7 especial extra-vida (até MAX_LIVES = 5).
-   */
   public collectExtraLifeTape(): ExtraLifeResult {
     if (this.lives < MAX_LIVES) {
       this.lives += 1;
@@ -167,14 +202,31 @@ export class StageRulesManager {
     return { gainedExtraLife: false, lives: this.lives };
   }
 
+  /** Coleta Fita Especial de Poder: desbloqueia/recarrega +4 cargas (máximo 8) */
+  public collectPowerTape(): PowerTapeResult {
+    this.powerCharges = Math.min(
+      MAX_POWER_CHARGES,
+      this.powerCharges + CHARGES_PER_POWER_TAPE
+    );
+    return {
+      unlocked: this.powerCharges > 0,
+      charges: this.powerCharges,
+      maxCharges: MAX_POWER_CHARGES,
+    };
+  }
+
+  /** Consome 1 carga ao disparar o poder exclusivo do integrante */
+  public consumePowerCharge(): boolean {
+    if (this.powerCharges <= 0) return false;
+    this.powerCharges -= 1;
+    return true;
+  }
+
   public addBonusPoints(points: number): number {
     this.score += points;
     return this.score;
   }
 
-  /**
-   * Ativa o checkpoint uma única vez ao cruzar checkpointX.
-   */
   public checkCheckpoint(
     playerX: number,
     checkpointX: number,
@@ -197,19 +249,53 @@ export class StageRulesManager {
     };
   }
 
-  /** Restaura estado completo para início da fase do zero */
+  /** Cria snapshot completo para entrar no estágio extra da Kombi */
+  public createKombiSnapshot(
+    memberId: BandMemberId,
+    kombiId: string,
+    returnPoint: SpawnPoint
+  ): KombiStageSnapshot {
+    this.visitedKombiIds.add(kombiId);
+    return {
+      memberId,
+      kombiId,
+      returnPoint: { ...returnPoint },
+      lives: this.lives,
+      score: this.score,
+      tapesCollected: this.tapesCollected,
+      powerCharges: this.powerCharges,
+      checkpointActivated: this.checkpointActivated,
+      respawnPoint: this.getRespawnPoint(),
+      visitedKombiIds: this.getVisitedKombiIds(),
+    };
+  }
+
+  /** Restaura estado ao retornar do estágio extra da Kombi para a Stage1Scene */
+  public restoreFromKombiSnapshot(snapshot: KombiStageSnapshot): void {
+    this.lives = Math.min(MAX_LIVES, Math.max(1, snapshot.lives));
+    this.score = Math.max(0, snapshot.score);
+    this.tapesCollected = Math.max(0, snapshot.tapesCollected);
+    this.powerCharges = Math.min(MAX_POWER_CHARGES, Math.max(0, snapshot.powerCharges));
+    this.checkpointActivated = snapshot.checkpointActivated;
+    this.respawnPoint = { ...snapshot.respawnPoint };
+    this.visitedKombiIds = new Set(snapshot.visitedKombiIds);
+    this.invulnerableUntilMs = 0;
+  }
+
   public resetFull(): void {
     this.lives = INITIAL_LIVES;
     this.score = 0;
     this.tapesCollected = 0;
+    this.powerCharges = 0;
     this.invulnerableUntilMs = 0;
     this.checkpointActivated = false;
     this.respawnPoint = { ...this.initialSpawn };
+    this.visitedKombiIds.clear();
   }
 
-  /** Continua a partir do checkpoint após Game Over, restaurando 3 vidas */
   public continueFromCheckpoint(checkpointPoint: SpawnPoint): void {
     this.lives = INITIAL_LIVES;
+    this.powerCharges = 0;
     this.invulnerableUntilMs = 0;
     this.checkpointActivated = true;
     this.respawnPoint = { ...checkpointPoint };

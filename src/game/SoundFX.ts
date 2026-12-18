@@ -305,6 +305,84 @@ class SoundFXEngine {
     });
   }
 
+  /** Desbloqueio/recarga de poder ao coletar a Fita Especial */
+  public playPowerUp(): void {
+    const notes = [392.0, 493.88, 587.33, 783.99, 987.77];
+    notes.forEach((freq, i) => {
+      this.playTone({
+        type: 'triangle',
+        startFreq: freq,
+        duration: 0.1,
+        delay: i * 0.045,
+        volume: 0.13,
+      });
+      this.playTone({
+        type: 'sine',
+        startFreq: freq * 2,
+        duration: 0.08,
+        delay: i * 0.045,
+        volume: 0.05,
+      });
+    });
+  }
+
+  /** Disparo do poder exclusivo de cada integrante */
+  public playShootPower(): void {
+    this.playTone({
+      type: 'triangle',
+      startFreq: 640,
+      endFreq: 320,
+      duration: 0.11,
+      volume: 0.13,
+      release: 0.03,
+    });
+    this.playTone({
+      type: 'sine',
+      startFreq: 960,
+      endFreq: 480,
+      duration: 0.09,
+      volume: 0.06,
+      release: 0.03,
+    });
+  }
+
+  /** Habilidade aérea (pulo duplo do Dinho / air-dash do Bento) */
+  public playAirAbility(): void {
+    this.playTone({
+      type: 'triangle',
+      startFreq: 340,
+      endFreq: 720,
+      duration: 0.11,
+      volume: 0.12,
+      release: 0.03,
+    });
+  }
+
+  /** Buzina/transição retrô ao entrar ou sair da Kombi Bônus */
+  public playKombiEnter(): void {
+    this.playTone({
+      type: 'triangle',
+      startFreq: 349.23,
+      duration: 0.11,
+      delay: 0,
+      volume: 0.14,
+    });
+    this.playTone({
+      type: 'triangle',
+      startFreq: 440,
+      duration: 0.18,
+      delay: 0.12,
+      volume: 0.15,
+    });
+    this.playTone({
+      type: 'sine',
+      startFreq: 523.25,
+      duration: 0.22,
+      delay: 0.12,
+      volume: 0.08,
+    });
+  }
+
   /** Fanfarra 32-bit em acordes encorpados */
   public playStageClear(): void {
     const melody: Array<{ freq: number; delay: number; duration: number }> = [

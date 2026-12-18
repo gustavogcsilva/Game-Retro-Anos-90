@@ -2,13 +2,19 @@ import { describe, expect, it } from 'vitest';
 import {
   BAND_MEMBERS,
   BAND_MEMBER_LIST,
+  STANDARD_DRAG_X,
+  STANDARD_JUMP_VELOCITY,
+  STANDARD_MAX_SPEED_X,
+  STANDARD_SCORE_MULTIPLIER,
   type BandMemberId,
 } from '../characters';
 import {
+  CHARGES_PER_POWER_TAPE,
   DEFAULT_SPAWN_POINT,
   INITIAL_LIVES,
   INVULNERABILITY_DURATION_MS,
   MAX_LIVES,
+  MAX_POWER_CHARGES,
   StageRulesManager,
 } from '../gameRules';
 
@@ -127,12 +133,84 @@ describe('Atributos dos 5 Integrantes dos Mamonas Assassinas', () => {
       expect(member.stats.scoreMultiplier).toBeGreaterThanOrEqual(1.0);
     });
 
-    // Verifica vantagens distintas prometidas no design
-    expect(BAND_MEMBERS.bento.stats.maxSpeedX).toBeGreaterThan(BAND_MEMBERS.dinho.stats.maxSpeedX);
-    expect(BAND_MEMBERS.julio.stats.jumpVelocity).toBeLessThan(
-      BAND_MEMBERS.dinho.stats.jumpVelocity
-    );
-    expect(BAND_MEMBERS.samuel.stats.dragX).toBeGreaterThan(BAND_MEMBERS.dinho.stats.dragX);
-    expect(BAND_MEMBERS.sergio.stats.scoreMultiplier).toBe(1.5);
+    // Todos os 5 integrantes possuem exatamente a mesma física e altura de pulo padronizadas
+    BAND_MEMBER_LIST.forEach((member) => {
+      expect(member.stats.jumpVelocity).toBe(STANDARD_JUMP_VELOCITY);
+      expect(member.stats.maxSpeedX).toBe(STANDARD_MAX_SPEED_X);
+      expect(member.stats.dragX).toBe(STANDARD_DRAG_X);
+      expect(member.stats.scoreMultiplier).toBe(STANDARD_SCORE_MULTIPLIER);
+    });
+  });
+
+  it('mapeia um poder/projétil exclusivo e distinto para cada um dos 5 integrantes', () => {
+    expect(BAND_MEMBERS.dinho.power.id).toBe('microphone');
+    expect(BAND_MEMBERS.bento.power.id).toBe('guitar-note');
+    expect(BAND_MEMBERS.julio.power.id).toBe('keytar-wave');
+    expect(BAND_MEMBERS.samuel.power.id).toBe('bass-note');
+    expect(BAND_MEMBERS.sergio.power.id).toBe('drumstick');
+    expect(BAND_MEMBERS.sergio.power.bounces).toBe(true);
+
+    const uniqueProjectiles = new Set(BAND_MEMBER_LIST.map((m) => m.power.id));
+    expect(uniqueProjectiles.size).toBe(5);
+  });
+});
+
+describe('Poder Especial (Fita de Poder) e Estágio Extra da Kombi', () => {
+  it('desbloqueia e recarrega cargas pela Fita Especial até o teto e consome ao disparar', () => {
+    const rules = new StageRulesManager();
+
+    expect(rules.hasPower()).toBe(false);
+    expect(rules.consumePowerCharge()).toBe(false);
+
+    const first = rules.collectPowerTape();
+    expect(first.unlocked).toBe(true);
+    expect(first.charges).toBe(CHARGES_PER_POWER_TAPE);
+
+    // Recarga adicional respeita MAX_POWER_CHARGES (8)
+    rules.collectPowerTape();
+    const capped = rules.collectPowerTape();
+    expect(capped.charges).toBe(MAX_POWER_CHARGES);
+
+    expect(rules.consumePowerCharge()).toBe(true);
+    expect(rules.getPowerCharges()).toBe(MAX_POWER_CHARGES - 1);
+  });
+
+  it('preserva vidas, pontos, fitas, poder, checkpoint e Kombis visitadas na transição do estágio extra', () => {
+    const stage1Rules = new StageRulesManager();
+    stage1Rules.collectTape(1.5);
+    stage1Rules.collectTape(1.5);
+    stage1Rules.collectPowerTape();
+    stage1Rules.checkCheckpoint(2320, 2320, 508);
+
+    const snapshot = stage1Rules.createKombiSnapshot('sergio', 'kombi-1', {
+      x: 1650,
+      y: 508,
+    });
+
+    // Simula ganhos extras dentro da BonusKombiScene
+    const bonusRules = new StageRulesManager();
+    bonusRules.restoreFromKombiSnapshot(snapshot);
+    bonusRules.collectTape(1.5);
+    bonusRules.collectTape(1.5);
+
+    const returnSnapshot = {
+      ...snapshot,
+      lives: bonusRules.getLives(),
+      score: bonusRules.getScore(),
+      tapesCollected: bonusRules.getTapesCollected(),
+      powerCharges: bonusRules.getPowerCharges(),
+    };
+
+    // Restaura na Stage1Scene após sair da Kombi
+    const resumedStage1 = new StageRulesManager();
+    resumedStage1.restoreFromKombiSnapshot(returnSnapshot);
+
+    expect(resumedStage1.getScore()).toBe(600);
+    expect(resumedStage1.getTapesCollected()).toBe(4);
+    expect(resumedStage1.getPowerCharges()).toBe(CHARGES_PER_POWER_TAPE);
+    expect(resumedStage1.isCheckpointActivated()).toBe(true);
+    expect(resumedStage1.hasVisitedKombi('kombi-1')).toBe(true);
+    expect(resumedStage1.hasVisitedKombi('kombi-2')).toBe(false);
+    expect(returnSnapshot.returnPoint).toEqual({ x: 1650, y: 508 });
   });
 });

@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { STANDARD_GRAVITY_Y } from './characters';
+import { BonusKombiScene } from './scenes/BonusKombiScene';
 import { Stage1Scene } from './scenes/Stage1Scene';
 
 export const GAME_WIDTH = 1280;
@@ -10,10 +12,10 @@ export function createGameConfig(parent: HTMLElement | string): Phaser.Types.Cor
     parent,
     width: GAME_WIDTH,
     height: GAME_HEIGHT,
-    backgroundColor: '#0e4f68',
-    pixelArt: false,
-    antialias: true,
-    roundPixels: false,
+    backgroundColor: '#0e7490',
+    pixelArt: true,
+    antialias: false,
+    roundPixels: true,
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
@@ -23,11 +25,11 @@ export function createGameConfig(parent: HTMLElement | string): Phaser.Types.Cor
     physics: {
       default: 'arcade',
       arcade: {
-        gravity: { x: 0, y: 2150 },
+        gravity: { x: 0, y: STANDARD_GRAVITY_Y },
         debug: false,
       },
     },
-    scene: [Stage1Scene],
+    scene: [Stage1Scene, BonusKombiScene],
   };
 }
 

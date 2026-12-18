@@ -24,11 +24,12 @@
   font-family: 'Press Start 2P', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Renderização suave 32-bit (PS1 / Saturn / Arcade HD) para o canvas do Phaser 3 */
+/* Renderização nítida estilo Super Mario World em 1280x720 (pixelArt: true) */
 #game-container canvas {
   display: block;
   touch-action: none;
-  image-rendering: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 /* Efeito sutil de scanlines de TV CRT anos 90 */

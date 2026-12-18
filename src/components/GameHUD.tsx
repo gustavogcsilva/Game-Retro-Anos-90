@@ -7,6 +7,8 @@ interface GameHUDProps {
   totalTapes: number;
   lives: number;
   maxLives: number;
+  powerCharges: number;
+  maxPowerCharges: number;
   hasCheckpoint: boolean;
   stageName: string;
   selectedMember: BandMemberId;
@@ -60,6 +62,8 @@ export function GameHUD({
   totalTapes,
   lives,
   maxLives,
+  powerCharges,
+  maxPowerCharges,
   hasCheckpoint,
   stageName,
   selectedMember,
@@ -102,6 +106,15 @@ export function GameHUD({
           <div className="font-pixel text-[6px] text-zinc-400 sm:text-[7px]">K7</div>
           <div className="font-pixel text-[10px] text-yellow-200 sm:text-xs">
             {tapesCollected}/{totalTapes}
+          </div>
+        </div>
+
+        <div className="h-6 w-0.5 bg-zinc-800" />
+
+        <div title={`Poder: ${member.power.name} (F / X / Shift)`}>
+          <div className="font-pixel text-[6px] text-pink-300 sm:text-[7px]">PODER</div>
+          <div className="font-pixel text-[10px] text-pink-300 sm:text-xs">
+            ⚡{powerCharges}/{maxPowerCharges}
           </div>
         </div>
 

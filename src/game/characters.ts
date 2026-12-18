@@ -1,5 +1,12 @@
 export type BandMemberId = 'dinho' | 'bento' | 'julio' | 'samuel' | 'sergio';
 
+export type PowerProjectileId =
+  | 'microphone'
+  | 'guitar-note'
+  | 'keytar-wave'
+  | 'bass-note'
+  | 'drumstick';
+
 export interface BandMemberStats {
   maxSpeedX: number;
   jumpVelocity: number;
@@ -7,8 +14,17 @@ export interface BandMemberStats {
   scoreMultiplier: number;
 }
 
+export interface BandMemberPower {
+  id: PowerProjectileId;
+  name: string;
+  description: string;
+  color: string;
+  speedX: number;
+  bounces: boolean;
+  spins: boolean;
+}
+
 export interface BandMemberPalette {
-  /** Cores numéricas para Phaser Graphics */
   hair: number;
   skin: number;
   shirt: number;
@@ -16,7 +32,6 @@ export interface BandMemberPalette {
   pants: number;
   shoes: number;
   accessory: number;
-  /** Cores hex CSS para UI React e mini-avatares */
   cssAccent: string;
   cssHair: string;
   cssShirt: string;
@@ -31,24 +46,48 @@ export interface BandMemberConfig {
   tagline: string;
   perkLabel: string;
   perkDescription: string;
+  power: BandMemberPower;
   stats: BandMemberStats;
   palette: BandMemberPalette;
 }
+
+/**
+ * Constantes globais padronizadas: todos os 5 integrantes compartilham
+ * exatamente a mesma física, altura de pulo, tempo no ar e controle aéreo.
+ */
+export const STANDARD_GRAVITY_Y = 2150;
+export const STANDARD_MAX_SPEED_X = 270;
+export const STANDARD_JUMP_VELOCITY = -565;
+export const STANDARD_DRAG_X = 1400;
+export const STANDARD_AIR_CONTROL = 1650;
+export const STANDARD_STOMP_BOUNCE = -620;
+export const STANDARD_SCORE_MULTIPLIER = 1.0;
+
+export const STANDARD_PLAYER_STATS: Readonly<BandMemberStats> = {
+  maxSpeedX: STANDARD_MAX_SPEED_X,
+  jumpVelocity: STANDARD_JUMP_VELOCITY,
+  dragX: STANDARD_DRAG_X,
+  scoreMultiplier: STANDARD_SCORE_MULTIPLIER,
+};
 
 export const BAND_MEMBERS: Record<BandMemberId, BandMemberConfig> = {
   dinho: {
     id: 'dinho',
     name: 'Dinho',
     role: 'Vocal',
-    tagline: 'Mina, seus cabelo é da hora! Equilíbrio total na fase.',
-    perkLabel: 'Equilibrado',
-    perkDescription: 'Velocidade, pulo e controle balanceados',
-    stats: {
-      maxSpeedX: 265,
-      jumpVelocity: -555,
-      dragX: 1350,
-      scoreMultiplier: 1.0,
+    tagline: 'Mina, seus cabelo é da hora! Dispara o microfone giratório.',
+    perkLabel: 'Microfone',
+    perkDescription: 'Poder Especial: Microfone Giratório (Bloco ?)',
+    power: {
+      id: 'microphone',
+      name: 'Microfone Giratório',
+      description: 'Lança um microfone girando que derruba cactos e bichos',
+      color: '#e4e4e7',
+      speedX: 660,
+      bounces: false,
+      spins: true,
     },
+    stats: { ...STANDARD_PLAYER_STATS },
     palette: {
       hair: 0x3b2314,
       skin: 0xfde68a,
@@ -56,7 +95,7 @@ export const BAND_MEMBERS: Record<BandMemberId, BandMemberConfig> = {
       shirtAccent: 0x18181b,
       pants: 0x1d4ed8,
       shoes: 0x111827,
-      accessory: 0xd4d4d8, // Microfone
+      accessory: 0xd4d4d8,
       cssAccent: '#facc15',
       cssHair: '#3b2314',
       cssShirt: '#facc15',
@@ -68,15 +107,19 @@ export const BAND_MEMBERS: Record<BandMemberId, BandMemberConfig> = {
     id: 'bento',
     name: 'Bento',
     role: 'Guitarra',
-    tagline: 'Riff veloz na guitarra! Corre mais rápido pela pista.',
-    perkLabel: '+Velocidade',
-    perkDescription: 'Maior velocidade horizontal de corrida',
-    stats: {
-      maxSpeedX: 325,
-      jumpVelocity: -545,
-      dragX: 1300,
-      scoreMultiplier: 1.0,
+    tagline: 'Solo afiado! Dispara notas musicais douradas/magenta.',
+    perkLabel: 'Nota Guitarra',
+    perkDescription: 'Poder Especial: Nota de Guitarra veloz (Bloco ?)',
+    power: {
+      id: 'guitar-note',
+      name: 'Nota de Guitarra',
+      description: 'Nota musical dourada/magenta veloz com trilha brilhante',
+      color: '#f472b6',
+      speedX: 780,
+      bounces: false,
+      spins: false,
     },
+    stats: { ...STANDARD_PLAYER_STATS },
     palette: {
       hair: 0x18181b,
       skin: 0xfde68a,
@@ -84,7 +127,7 @@ export const BAND_MEMBERS: Record<BandMemberId, BandMemberConfig> = {
       shirtAccent: 0xf43f5e,
       pants: 0x27272a,
       shoes: 0x09090b,
-      accessory: 0xef4444, // Guitarra vermelha
+      accessory: 0xef4444,
       cssAccent: '#c084fc',
       cssHair: '#18181b',
       cssShirt: '#7e22ce',
@@ -96,15 +139,19 @@ export const BAND_MEMBERS: Record<BandMemberId, BandMemberConfig> = {
     id: 'julio',
     name: 'Júlio',
     role: 'Teclado',
-    tagline: 'Salto nas alturas no embalo do teclado anos 90!',
-    perkLabel: '+Pulo Alto',
-    perkDescription: 'Maior impulso vertical para plataformas altas',
-    stats: {
-      maxSpeedX: 255,
-      jumpVelocity: -625,
-      dragX: 1300,
-      scoreMultiplier: 1.0,
+    tagline: 'Acordes anos 90! Dispara o teclado keytar em arco harmônico.',
+    perkLabel: 'Keytar Arco',
+    perkDescription: 'Poder Especial: Pulso Keytar em arco (Bloco ?)',
+    power: {
+      id: 'keytar-wave',
+      name: 'Pulso Keytar',
+      description: 'Teclado miniatura com pulso harmônico em arco',
+      color: '#22d3ee',
+      speedX: 600,
+      bounces: false,
+      spins: false,
     },
+    stats: { ...STANDARD_PLAYER_STATS },
     palette: {
       hair: 0x29170c,
       skin: 0xfde68a,
@@ -112,7 +159,7 @@ export const BAND_MEMBERS: Record<BandMemberId, BandMemberConfig> = {
       shirtAccent: 0xf472b6,
       pants: 0x1e3a8a,
       shoes: 0xf59e0b,
-      accessory: 0xfef08a, // Teclas / detalhe neon
+      accessory: 0xfef08a,
       cssAccent: '#22d3ee',
       cssHair: '#29170c',
       cssShirt: '#06b6d4',
@@ -124,15 +171,19 @@ export const BAND_MEMBERS: Record<BandMemberId, BandMemberConfig> = {
     id: 'samuel',
     name: 'Samuel',
     role: 'Baixo',
-    tagline: 'Groove firme no chão! Frenagem instantânea e precisa.',
-    perkLabel: '+Controle',
-    perkDescription: 'Maior frenagem e precisão nos saltos difíceis',
-    stats: {
-      maxSpeedX: 265,
-      jumpVelocity: -555,
-      dragX: 2350,
-      scoreMultiplier: 1.0,
+    tagline: 'Groove pesado! Dispara a nota musical grave esmeralda.',
+    perkLabel: 'Nota Grave',
+    perkDescription: 'Poder Especial: Onda Grave esmeralda (Bloco ?)',
+    power: {
+      id: 'bass-note',
+      name: 'Onda Grave',
+      description: 'Nota musical ciano/esmeralda pesada que destrói obstáculos',
+      color: '#34d399',
+      speedX: 640,
+      bounces: false,
+      spins: false,
     },
+    stats: { ...STANDARD_PLAYER_STATS },
     palette: {
       hair: 0x422006,
       skin: 0xfde68a,
@@ -140,7 +191,7 @@ export const BAND_MEMBERS: Record<BandMemberId, BandMemberConfig> = {
       shirtAccent: 0xa7f3d0,
       pants: 0x1e293b,
       shoes: 0xf8fafc,
-      accessory: 0x3b82f6, // Boné virado para trás + baixo
+      accessory: 0x3b82f6,
       cssAccent: '#34d399',
       cssHair: '#422006',
       cssShirt: '#059669',
@@ -152,15 +203,19 @@ export const BAND_MEMBERS: Record<BandMemberId, BandMemberConfig> = {
     id: 'sergio',
     name: 'Sérgio',
     role: 'Bateria',
-    tagline: 'Virada de bateria nas Fitas K7! Bônus de 1.5x pontos.',
-    perkLabel: '1.5x Pontos',
-    perkDescription: 'Multiplicador extra ao coletar Fitas K7',
-    stats: {
-      maxSpeedX: 265,
-      jumpVelocity: -555,
-      dragX: 1400,
-      scoreMultiplier: 1.5,
+    tagline: 'Virada de bateria! Lança baquetas quicando pela estrada.',
+    perkLabel: 'Baqueta',
+    perkDescription: 'Poder Especial: Baqueta Quicante (Bloco ?)',
+    power: {
+      id: 'drumstick',
+      name: 'Baqueta Quicante',
+      description: 'Baqueta giratória que quica pela estrada derrubando alvos',
+      color: '#fbbf24',
+      speedX: 620,
+      bounces: true,
+      spins: true,
     },
+    stats: { ...STANDARD_PLAYER_STATS },
     palette: {
       hair: 0x3f2305,
       skin: 0xfde68a,
@@ -168,7 +223,7 @@ export const BAND_MEMBERS: Record<BandMemberId, BandMemberConfig> = {
       shirtAccent: 0xf8fafc,
       pants: 0x1f2937,
       shoes: 0xdc2626,
-      accessory: 0xef4444, // Faixa na testa + baquetas
+      accessory: 0xef4444,
       cssAccent: '#fb7185',
       cssHair: '#3f2305',
       cssShirt: '#2563eb',

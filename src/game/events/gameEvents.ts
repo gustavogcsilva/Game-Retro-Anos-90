@@ -11,6 +11,11 @@ export interface LivesPayload {
   maxLives: number;
 }
 
+export interface PowerPayload {
+  charges: number;
+  maxCharges: number;
+}
+
 export interface CheckpointPayload {
   activated: boolean;
   x: number;
@@ -49,6 +54,7 @@ export interface RestartRequestPayload {
 export interface GameEventMap {
   'score-changed': ScorePayload;
   'lives-changed': LivesPayload;
+  'power-changed': PowerPayload;
   'checkpoint-activated': CheckpointPayload;
   'stage-completed': StageCompletedPayload;
   'game-over': GameOverPayload;

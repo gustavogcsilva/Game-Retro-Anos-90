@@ -18,7 +18,7 @@ import {
   type GameOverPayload,
   type StageCompletedPayload,
 } from './game/events/gameEvents';
-import { INITIAL_LIVES, MAX_LIVES } from './game/gameRules';
+import { INITIAL_LIVES, MAX_LIVES, MAX_POWER_CHARGES } from './game/gameRules';
 import { resetVirtualInput } from './game/input/virtualInput';
 
 interface ViewportState {
@@ -54,6 +54,8 @@ export default function App() {
   const [totalTapes, setTotalTapes] = useState(14);
   const [lives, setLives] = useState(INITIAL_LIVES);
   const [maxLives, setMaxLives] = useState(MAX_LIVES);
+  const [powerCharges, setPowerCharges] = useState(0);
+  const [maxPowerCharges, setMaxPowerCharges] = useState(MAX_POWER_CHARGES);
   const [hasCheckpoint, setHasCheckpoint] = useState(false);
   const [stageName, setStageName] = useState('FASE 1 — PELADOS EM SANTOS');
 
@@ -61,6 +63,7 @@ export default function App() {
   const [isSfxMuted, setIsSfxMuted] = useState(false);
   const [stageResult, setStageResult] = useState<StageCompletedPayload | null>(null);
   const [gameOverResult, setGameOverResult] = useState<GameOverPayload | null>(null);
+  const [controlsResetToken, setControlsResetToken] = useState(0);
   const [viewport, setViewport] = useState<ViewportState>(() => getViewportState());
 
   useEffect(() => {
@@ -100,6 +103,11 @@ export default function App() {
       setMaxLives(payload.maxLives);
     });
 
+    const offPower = gameEvents.on('power-changed', (payload) => {
+      setPowerCharges(payload.charges);
+      setMaxPowerCharges(payload.maxCharges);
+    });
+
     const offCheckpoint = gameEvents.on('checkpoint-activated', ({ activated }) => {
       setHasCheckpoint(activated);
     });
@@ -133,6 +141,7 @@ export default function App() {
     return () => {
       offScore();
       offLives();
+      offPower();
       offCheckpoint();
       offCompleted();
       offGameOver();
@@ -170,10 +179,12 @@ export default function App() {
     soundFX.unlock();
     musicPlayer.setTempoMultiplier(1.0);
     resetVirtualInput();
+    setControlsResetToken((n) => n + 1);
     setStageResult(null);
     setGameOverResult(null);
     setIsSwitcherOpen(false);
     setHasStarted(true);
+    gameEvents.emit('select-character', { memberId: selectedMember });
     gameEvents.emit('request-restart', {
       memberId: selectedMember,
       fromCheckpoint: false,
@@ -184,10 +195,12 @@ export default function App() {
     soundFX.unlock();
     musicPlayer.setTempoMultiplier(1.0);
     resetVirtualInput();
+    setControlsResetToken((n) => n + 1);
     setStageResult(null);
     setGameOverResult(null);
     setIsSwitcherOpen(false);
     setHasStarted(true);
+    gameEvents.emit('select-character', { memberId: selectedMember });
     gameEvents.emit('request-restart', {
       memberId: selectedMember,
       fromCheckpoint: true,
@@ -245,6 +258,8 @@ export default function App() {
             totalTapes={totalTapes}
             lives={lives}
             maxLives={maxLives}
+            powerCharges={powerCharges}
+            maxPowerCharges={maxPowerCharges}
             hasCheckpoint={hasCheckpoint}
             stageName={stageName}
             selectedMember={selectedMember}
@@ -292,12 +307,22 @@ export default function App() {
         )}
 
         {isOverlayMobile && (
-          <MobileControls variant="overlay" disabled={controlsDisabled} />
+          <MobileControls
+            variant="overlay"
+            disabled={controlsDisabled}
+            resetToken={controlsResetToken}
+            powerCharges={powerCharges}
+          />
         )}
       </div>
 
       {isDockedMobile && (
-        <MobileControls variant="docked" disabled={controlsDisabled} />
+        <MobileControls
+          variant="docked"
+          disabled={controlsDisabled}
+          resetToken={controlsResetToken}
+          powerCharges={powerCharges}
+        />
       )}
 
       {!hasStarted && (
